@@ -18,7 +18,7 @@
 9. **工作顺序**：先梳理清楚每个功能的触发动作与流转，再用假数据搭交互骨架，最后接入游戏逻辑。当前处于第二步。
 10. **落地位置**：Balatro 仓库。早期在 dsterm 仓库的 `feat/balatro` 分支上开发，2026-12-04 起以独立的 Balatro 仓库为准。
 11. **选牌**：支持在命令里直接写序号，也支持 question 式的多选。序号支持区间和混排，重叠取合集，超过 5 张拦下。详见 6.2。
-12. **命令命名与 Agent 作用域**：新增独立 `Balatro` Agent（`id: "balatro"`）。在 `Balatro` Agent 下，命令作用域仅放行游戏命令（屏蔽其他内置斜杠命令与命令面板噪音），且命令名精简去掉 `balatro:` 前缀（`/play`、`/discard`、`/jokers`、`/items`、`/status`、`/buy`、`/reroll`、`/next` 等，保留 `/balatro` 作为菜单入口）；在非 `Balatro` Agent 下保留 `/balatro:` 前缀避免与内置 `/status` 冲突。执行 `/balatro` 开局时自动切换到 `Balatro` Agent，作用域内输入未知 `/xxx` 拦截并弹 `Unknown Balatro command`。
+12. **命令命名与 Agent 作用域**：新增独立 `Balatro` Agent（`id: "balatro"`）。在 `Balatro` Agent 下，命令作用域仅放行游戏命令（屏蔽其他内置斜杠命令与命令面板噪音），且命令名精简去掉 `balatro:` 前缀（`/play`、`/discard`、`/jokers`、`/consumables`、`/status`、`/buy`、`/reroll`、`/next` 等，保留 `/balatro` 作为菜单入口）；在非 `Balatro` Agent 下保留 `/balatro:` 前缀避免与内置 `/status` 冲突。执行 `/balatro` 开局时自动切换到 `Balatro` Agent，作用域内输入未知 `/xxx` 拦截并弹 `Unknown Balatro command`。
 13. **盲注选择**：用弹窗展示当前 Ante 的三个盲注，回合结束时自动打开，也可以用命令手动打开查看。列表按盲注分组，每个盲注下方是 Select 和 Skip。
 14. **Boss Blind 不可跳过**：这是本项目自己的规则，原版可以跳过。
 15. **跳过的奖励**：选择跳过时，要能看到会拿到的 Tag 的内容。
@@ -30,7 +30,7 @@
 21. **补牌**：出牌或弃牌后，本轮未结束就自动从牌库补抽到手牌上限，并发最新的手牌气泡。详见 6.3。
 22. **手牌状态**：当前手牌数与上限、剩余出牌和弃牌次数放在手牌气泡的表格下方，不重复放到常驻区域。详见 5.4。
 23. **开卡包**：买下卡包后打开开卡包弹窗，选满或跳过后关闭弹窗，回到对话流里的商店气泡；Arcana / Spectral 包在弹窗顶部紧凑展示从牌堆抽出的临时手牌，选定需目标牌的消耗牌后原地切到临时手牌多选界面。详见 7.2。
-24. **消耗牌管理**：只保留 `/balatro:items` 打开消耗牌列表弹窗，支持 `enter` 使用（需目标牌时切到 6.2 选牌界面）和 `backspace` / `delete` 二次确认售出，不单独提供使用/售出的命令行快捷方式。详见 7.4。
+24. **消耗牌管理**：只保留 `/balatro:consumables` 打开消耗牌列表弹窗，支持 `enter` 使用（需目标牌时切到 6.2 选牌界面）和 `backspace` / `delete` 二次确认售出，不单独提供使用/售出的命令行快捷方式。详见 7.4。
 25. **开局弹窗**：`/balatro` 菜单、Choose Deck、Stake 统一使用列表对话框（`DialogSelect`）。
 26. **无存档菜单**：没有存档时，隐藏 Continue 和 Abandon，只显示 New Game 和 Help。
 27. **首批范围**：首批实现无依赖的 9 个牌组，挑战等级实现 White、Red、Blue Stake，其余随对应系统补齐。
@@ -537,7 +537,7 @@ Chips 32 × Mult 2 = **64** · Score 64 / 300
 | 命令 | 生效状态 | 作用 | 下一步 |
 |---|---|---|---|
 | `/balatro:jokers` | 对局中 | 打开 `Jokers` 列表弹窗，查看详情并直接移动顺序、售出 | `esc` 关闭 |
-| `/balatro:items` | 对局中 | 打开 `Consumables` 列表弹窗，查看详情并直接使用、售出 | `esc` 关闭 |
+| `/balatro:consumables` | 对局中 | 打开 `Consumables` 列表弹窗，查看详情并直接使用、售出 | `esc` 关闭 |
 | `/balatro:status` | 对局中 | 打开只读总览对话框（Deck / Stake / Ante / Money / 剩余牌库 / Vouchers） | `esc` 关闭 |
 | `/balatro:endless` | Victory | 进入无尽模式（Ante 9+） | 照常自动结算并进入商店 |
 | `/balatro:buy <序号>` | Shop | 购买对应序号的商品，可以写多个；不带序号时打开购买面板 | 原地更新商店气泡；买下卡包时打开开卡包弹窗 |
@@ -567,14 +567,14 @@ Chips 32 × Mult 2 = **64** · Score 64 / 300
 | 4 | Arcana Pack | Booster | $4 | Choose 1 of up to 3 Tarot cards |
 | 5 | Buffoon Pack | Booster | $4 | Choose 1 of up to 2 Joker cards |
 
-*`/balatro:buy <序号>` buy · `/balatro:reroll` reroll · `/balatro:jokers` `/balatro:items` manage · `/balatro:next` next round*
+*`/balatro:buy <序号>` buy · `/balatro:reroll` reroll · `/balatro:jokers` `/balatro:consumables` manage · `/balatro:next` next round*
 ```
 
 规则：
 
 - **购买**：`/balatro:buy <序号>` 买下对应序号的商品，这一行从商店气泡里移除，金钱和持有数同步更新。可以一次写多个序号，按顺序购买；被拦下或买下卡包时停止，买下卡包时打开开卡包弹窗，见 7.2。没有空卡槽（Joker 槽位已满买 Joker，或 Consumable 槽位已满买消耗牌）或钱不够时**禁止购买**，只弹提示、不扣钱。
 - **重掷**：`/balatro:reroll` 只刷新 Cards 分组，Voucher 和 Booster Packs 不变。费用从 `$5` 起，每重掷一次 `+$1`，离开商店后重置。钱不够时弹提示。
-- **腾卡槽 / 管理牌组**：`/balatro:jokers` 打开 `Jokers` 弹窗（7.3），`/balatro:items` 打开 `Consumables` 弹窗（7.4）；售出、调序、使用后金钱与槽位数同步更新，按 `esc` 关闭弹窗回到商店气泡。
+- **腾卡槽 / 管理牌组**：`/balatro:jokers` 打开 `Jokers` 弹窗（7.3），`/balatro:consumables` 打开 `Consumables` 弹窗（7.4）；售出、调序、使用后金钱与槽位数同步更新，按 `esc` 关闭弹窗回到商店气泡。
 - **进入下一轮**：`/balatro:next` 进入 Blind select 并自动打开盲注弹窗，不写入对话流。
 - **中途退出**：存档停留在 Shop 状态，货架和重掷费用都保存在存档里；下次打开时商店气泡随对话流一起恢复，Continue 不需要额外动作。
 - **对话流留痕**：购买和重掷成功时各写一条结果气泡，例如 `**Bought** · Jolly Joker · -$3`。进入下一轮和被拦下的操作不写。
@@ -632,7 +632,7 @@ Chips 32 × Mult 2 = **64** · Score 64 / 300
 
 - 包含 Tarot（22 张）、Planet（12 张）、Spectral（18 张）。
 - **常驻展示**：底部 status 栏显示消耗牌数量（`Items (1/2)`）；sidebar（`sidebar.content`）设可折叠的 `Consumables` 区块，列出每张消耗牌的名称、类型与完整效果，无消耗牌时隐藏。
-- **弹窗管理**：只保留 `/balatro:items` 打开 `Consumables` 列表弹窗，每行左侧显示名称与类型（Tarot / Planet / Spectral），**右侧显示售出金额（如 `Sell $1`）**，行下灰字显示完整效果：
+- **弹窗管理**：只保留 `/balatro:consumables` 打开 `Consumables` 列表弹窗，每行左侧显示名称与类型（Tarot / Planet / Spectral），**右侧显示售出金额（如 `Sell $1`）**，行下灰字显示完整效果：
   - `↑↓`：选择消耗牌
   - `enter`：使用当前消耗牌。无需目标手牌的（如 Planet、The Hermit）直接生效并写结果气泡；需要目标手牌的（如 The Empress）在 Playing 阶段原地切到 6.2 选牌界面选目标牌，`tab` 确认生效、`esc` 返回（不在 Playing 阶段时弹提示 `No hand to target`）
   - `backspace` / `delete`：售出当前消耗牌（与小丑牌一致，连按两次二次确认 `Press <key> again to confirm`，确认后写结果气泡）

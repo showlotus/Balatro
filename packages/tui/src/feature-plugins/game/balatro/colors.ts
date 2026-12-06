@@ -9,14 +9,32 @@ export interface GameColors {
   xmult: RGBA
   money: RGBA
   score: RGBA
-  gain: RGBA
   target: RGBA
+  gain: RGBA
+  hint: RGBA
 }
 
-export const GAME_COLORS_FILTER = ["♠", "♥", "♦", "♣", "Chips", "Mult", "$", "Score:", "Target:"]
+export const GAME_COLORS_FILTER = [
+  "♠",
+  "♥",
+  "♦",
+  "♣",
+  "Chips",
+  "Mult",
+  "$",
+  "Score:",
+  "Target:",
+  "/ ",
+  "Sort:",
+  "Shift+Tab",
+  "Hand",
+  "Hands",
+  "Discards",
+  "Ante",
+]
 
 const TOKEN =
-  /((?:[0-9JQKA]+)?[♠♥♦♣]|\+\d[\d,]* Chips|Chips \d[\d,]*|\+\d[\d,]* Mult|Mult \d[\d,]*|X\d[\d,]*(?:\.\d+)? Mult|[+-]?\$[\d,]+|= \+[\d,]+(?:\.\d+)?[KMBTQ]?|Score: [\d,]+(?:\.\d+)?[KMBTQ]?|\/ [\d,]+(?:\.\d+)?[KMBTQ]?|Target: [\d,]+(?:\.\d+)?[KMBTQ]?)/g
+  /((?:[0-9JQKA]+)?[♠♥♦♣]|\+\d[\d,]* Chips|Chips \d[\d,]*|\+\d[\d,]* Mult|Mult \d[\d,]*|X\d[\d,]*(?:\.\d+)? Mult|[+-]?\$[\d,]+|= \+[\d,]+(?:\.\d+)?[KMBTQ]?|Score: [\d,]+(?:\.\d+)?[KMBTQ]?|\/ [\d,]+(?:\.\d+)?[KMBTQ]?|Target: [\d,]+(?:\.\d+)?[KMBTQ]?|Ante \d+\/\d+|Hands: \d+\/\d+|Discards: \d+\/\d+|Hand: \d+\/\d+|Sort: (?:Rank|Suit)|Shift\+Tab)/g
 const SUIT = /[♠♥♦♣]/
 const RED_SUITS = new Set(["♥", "♦"])
 
@@ -33,8 +51,9 @@ export function gameColors(theme: ComponentTheme, newDesigns: boolean): GameColo
     xmult: theme.text.feedback.warning.base,
     money: moneyColor(theme),
     score: theme.text.base,
+    target: red,
     gain: theme.text.feedback.success.base,
-    target: theme.text.muted,
+    hint: info,
   }
 }
 
@@ -87,8 +106,11 @@ function tokenColor(token: string, colors: GameColors): RGBA {
   const suit = token.match(SUIT)?.[0]
   if (suit) return RED_SUITS.has(suit) ? colors.red : colors.black
   if (token.startsWith("= +")) return colors.gain
+  if (token === "Shift+Tab") return colors.hint
   if (token.startsWith("Score:")) return colors.score
-  if (token.startsWith("Target:") || token.startsWith("/ ")) return colors.target
+  if (token.startsWith("Target:") || token.startsWith("Discards") || token.startsWith("/ ")) return colors.target
+  if (token.startsWith("Hands")) return colors.chips
+  if (token.startsWith("Ante") || token.startsWith("Hand:") || token.startsWith("Sort:")) return colors.money
   if (/^[+-]?\$/.test(token)) return colors.money
   if (token.includes("Chips")) return colors.chips
   if (token.startsWith("X")) return colors.xmult

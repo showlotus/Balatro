@@ -50,7 +50,7 @@ export function formatHandMessage(
   })
   lines.push("")
   lines.push(
-    `Hand: **${hand.length}/${state.handSize}** · Hands: **${state.handsLeft}/${state.maxHands}** · Discards: **${state.discardsLeft}/${state.maxDiscards}** · **Score: ${formatNumber(state.score)}** / ${formatNumber(state.targetScore)} · Money: **$${state.money}**`,
+    `Hand: ${hand.length}/${state.handSize} · Hands: ${state.handsLeft}/${state.maxHands} · Discards: ${state.discardsLeft}/${state.maxDiscards} · **Score: ${formatNumber(state.score)}** / ${formatNumber(state.targetScore)} · Money: **$${state.money}**`,
   )
   return lines.join("\n")
 }
@@ -102,7 +102,7 @@ export function formatShopMessage(
   selection?: { cursor: number; selectedIds: ReadonlySet<string> },
 ): string {
   const items = state.shopItems.filter((item) => !item.sold)
-  const commands = "Shop: `/buy` · `/reroll` · `/next round` │ Manage: `/jokers` · `/items`"
+  const commands = "Shop: `/buy` · `/reroll` · `/next round` │ Manage: `/jokers` · `/consumables`"
   const lines = [`Money: **$${state.money}** · Reroll: **$${state.rerollCost}**`, ""]
   if (items.length === 0) {
     lines.push("Shop is empty", "", commands)

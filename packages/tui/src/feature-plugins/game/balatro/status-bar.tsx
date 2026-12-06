@@ -1,9 +1,10 @@
 import { createMemo, createSignal, onMount, Show } from "solid-js"
+import { useNewDesigns } from "../../../config"
 import { usePromptRef } from "../../../context/prompt"
 import { parseSlashHead } from "../../../prompt/parse"
 import { useRoute } from "../../../context/route"
 import { useTheme } from "../../../context/theme"
-import { moneyColor } from "./colors"
+import { gameColors, moneyColor } from "./colors"
 import { formatNumber } from "./formatter"
 import { activeSessionID } from "./session"
 import { balatroStore, cardLabel, parseIndices } from "./store"
@@ -24,7 +25,7 @@ export function BalatroStatusBar(props: { sessionID?: string }) {
       state.jokers.length > 0
         ? state.jokers.map((j, i) => `${i + 1}. ${j.name}`).join(" · ")
         : "None"
-    return `Jokers (${state.jokers.length}/${state.jokerSlots}): ${jokerNames}  |  Items (${state.consumables.length}/${state.consumableSlots})`
+    return `Jokers (${state.jokers.length}/${state.jokerSlots}): ${jokerNames}  |  Consumables (${state.consumables.length}/${state.consumableSlots})`
   }
 
   const blinds = () => {
@@ -47,9 +48,11 @@ export function BalatroStatusBar(props: { sessionID?: string }) {
 
 export function BalatroPromptInfo() {
   const theme = useTheme()
+  const newDesigns = useNewDesigns()
   const prompt = usePromptRef()
   const route = useRoute()
   const state = balatroStore.state
+  const colors = () => gameColors(theme, newDesigns())
   const [ready, setReady] = createSignal(false)
   onMount(() => setReady(true))
   const sessionID = () => (route.data.type === "session" ? route.data.sessionID : undefined)
@@ -104,9 +107,9 @@ export function BalatroPromptInfo() {
 
   const line = () => {
     const current = hint()
-    if (current) return { text: current.text, error: current.error, strong: true }
+    if (current) return { node: withMoney(current.text ?? ""), error: current.error, strong: true }
     const summary = round()
-    if (summary) return { text: summary, error: false, strong: false }
+    if (summary) return { node: withStats(summary), error: false, strong: false }
     return undefined
   }
 
@@ -114,6 +117,22 @@ export function BalatroPromptInfo() {
     text.split(/(\$[\d,]+)/g).map((part, index) =>
       index % 2 === 1 ? <span style={{ fg: moneyColor(theme) }}>{part}</span> : part,
     )
+
+  const gold = (text: string) => <span style={{ fg: colors().money }}>{text}</span>
+  const target = (text: string) => <span style={{ fg: colors().target }}>{text}</span>
+  const blue = (text: string) => <span style={{ fg: colors().chips }}>{text}</span>
+
+  const withStats = (text: string) =>
+    text.split(" · ").map((part, index) => {
+      const separator = index > 0 ? " · " : ""
+      if (part.startsWith("Ante ")) return [separator, gold(part)]
+      if (part.startsWith("Hands ")) return [separator, blue(part)]
+      if (part.startsWith("Discards ") || part.startsWith("Target ")) return [separator, target(part)]
+      const ratio = part.match(/^([\d,.]+[KMBT]?)(\/.+)$/)
+      if (ratio) return [separator, <span style={{ fg: colors().score }}>{ratio[1]}</span>, target(ratio[2])]
+      if (part.startsWith("$")) return [separator, gold(part)]
+      return [separator, part]
+    })
 
   return (
     <Show when={sessionID() !== undefined && activeSessionID() === sessionID() ? line() : undefined}>
@@ -129,7 +148,7 @@ export function BalatroPromptInfo() {
                 : theme.text.muted
           }
         >
-          {withMoney(current().text ?? "")}
+          {current().node}
         </text>
       )}
     </Show>

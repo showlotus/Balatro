@@ -66,7 +66,7 @@ command opens the game menu at any time.
 | `/reroll` | Shop | Reroll the shop |
 | `/next` | Shop / Blind select | Leave the shop or choose the next blind |
 | `/jokers` | Active run | Reorder or sell Jokers |
-| `/items` | Active run | Use or sell consumables |
+| `/consumables` | Active run | Use or sell consumables |
 | `/status` | Active run | View deck, stake, Ante, money, remaining cards, and vouchers |
 
 ### Controls

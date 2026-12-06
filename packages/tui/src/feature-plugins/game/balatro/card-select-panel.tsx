@@ -5,8 +5,9 @@ import { useNewDesigns } from "../../../config"
 import { Keymap } from "../../../context/keymap"
 import { SplitBorder } from "../../../ui/border"
 import { useToast } from "../../../ui/toast"
-import { handColor } from "./colors"
+import { handColor, gameColors } from "./colors"
 import { balatroStore, cardLabel, evaluateMockHand } from "./store"
+import type { Suit } from "./types"
 
 export function BalatroCardSelectPanel(props: { onOpenedPack?: () => void }) {
   const theme = useTheme()
@@ -24,14 +25,17 @@ export function BalatroCardSelectPanel(props: { onOpenedPack?: () => void }) {
 
   const buying = () => sel()?.mode === "buy"
 
-  const entries = createMemo(() => {
+  const entries = createMemo<{ id: string; label: string; suit?: Suit }[]>(() => {
     if (buying()) {
       return state.shopItems
         .filter((item) => !item.sold)
         .map((item) => ({ id: item.id, label: `${item.name} $${item.price}` }))
     }
-    return state.hand.map((card) => ({ id: card.id, label: cardLabel(card) }))
+    return state.hand.map((card) => ({ id: card.id, label: cardLabel(card), suit: card.suit }))
   })
+
+  const colors = () => gameColors(theme, newDesigns())
+  const suitColor = (suit: Suit) => (suit === "H" || suit === "D" ? colors().red : colors().black)
 
   const selectedCards = createMemo(() => {
     const ids = new Set(sel()?.selectedIds ?? [])
@@ -196,7 +200,10 @@ export function BalatroCardSelectPanel(props: { onOpenedPack?: () => void }) {
                       }
                       attributes={isSelected() ? TextAttributes.BOLD : undefined}
                     >
-                      {`${isSelected() ? "●" : "○"} ${entry.label}`}
+                      {`${isSelected() ? "●" : "○"} `}
+                      <Show when={!isCursor() && entry.suit} fallback={entry.label}>
+                        <span style={{ fg: suitColor(entry.suit!) }}>{entry.label}</span>
+                      </Show>
                     </text>
                   </box>
                 )
@@ -205,11 +212,16 @@ export function BalatroCardSelectPanel(props: { onOpenedPack?: () => void }) {
           </box>
 
           <text fg={theme.text.muted}>
-            {buying()
-              ? "←/→ move · tab next · space toggle · enter buy · esc cancel"
-              : current().mode === "play"
-                ? "←/→ move · tab next · shift+tab sort · space toggle · enter play · ctrl+enter discard · esc cancel"
-                : "←/→ move · tab next · shift+tab sort · space toggle · enter discard · ctrl+enter play · esc cancel"}
+            <Show
+              when={!buying()}
+              fallback={"←/→ move · tab next · space toggle · enter buy · esc cancel"}
+            >
+              {"←/→ move · tab next · "}
+              <span style={{ fg: theme.text.feedback.info.base }}>shift+tab</span>
+              {current().mode === "play"
+                ? " sort · space toggle · enter play · ctrl+enter discard · esc cancel"
+                : " sort · space toggle · enter discard · ctrl+enter play · esc cancel"}
+            </Show>
           </text>
         </box>
       )}

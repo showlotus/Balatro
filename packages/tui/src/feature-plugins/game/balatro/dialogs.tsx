@@ -178,17 +178,18 @@ export function createBalatroDialogs(context: Plugin.Context) {
 
   function StakeDialog(props: { deckId: string }) {
     const detailWidth = useDetailWidth("large")
-    const options = createMemo<DialogSelectOption<string>[]>(() =>
-      STAKES.map((stake) => ({
+    const options = createMemo<DialogSelectOption<string>[]>(() => {
+      const width = detailWidth()
+      return STAKES.map((stake, index) => ({
         title: stake.name,
         value: stake.id,
-        details: wrapDetails([stake.description], detailWidth()),
+        details: [...wrapDetails([stake.description], width), ...(index < STAKES.length - 1 ? [""] : [])],
         onSelect: () => {
           balatroStore.startNewRun(props.deckId, stake.id)
           openBlinds()
         },
-      })),
-    )
+      }))
+    })
     return (
       <DialogSelect
         title="Select Stake"

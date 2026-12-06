@@ -464,12 +464,12 @@ export default Plugin.define({
               },
             },
             {
-              id: "balatro.items",
+              id: "balatro.consumables",
               title: "Balatro Consumables",
               description: "Manage Consumables (use or sell)",
               group: "Balatro",
               palette: true,
-              slash: { name: cmdName("items") },
+              slash: { name: cmdName("consumables") },
               run() {
                 if (!balatroStore.isActive()) {
                   toast.show({ message: "No active balatro run", variant: "warning" })
