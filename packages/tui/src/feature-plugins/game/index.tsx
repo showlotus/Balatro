@@ -1,0 +1,516 @@
+import { Plugin } from "@opencode/plugin/tui"
+import { createEffect, on, onCleanup, onMount } from "solid-js"
+import { registerCommandScope } from "../../context/command-scope"
+import { useClient } from "../../context/client"
+import { useData } from "../../context/data"
+import { useLocal } from "../../context/local"
+import { useToast } from "../../ui/toast"
+import { createBalatroDialogs } from "./balatro/dialogs"
+import { activeSessionID, deletedSessions, setActiveSessionID } from "./balatro/session"
+import { BalatroSidebar } from "./balatro/sidebar"
+import { BalatroPromptInfo, BalatroStatusBar } from "./balatro/status-bar"
+import { DECKS } from "./balatro/mock-data"
+import { balatroStore, createInitialSave, parseIndices } from "./balatro/store"
+import type { BalatroSave } from "./balatro/types"
+
+export const BALATRO_AGENT_ID = "balatro"
+const BALATRO_ALLOWED_COMMANDS = new Set([
+  "session.list",
+  "session.rename",
+  "session.export",
+  "help.show",
+  "theme.switch",
+  "opencode.settings",
+  "app.exit",
+])
+const BALATRO_DISABLED_COMMANDS = new Set([
+  "model.list",
+  "model.cycle_recent",
+  "model.cycle_recent_reverse",
+  "model.cycle_favorite",
+  "model.cycle_favorite_reverse",
+  "agent.list",
+  "agent.cycle",
+  "agent.cycle.reverse",
+  "variant.list",
+  "variant.cycle",
+  "speed.list",
+  "speed.cycle",
+  "usage.show",
+  "mcp.list",
+  "provider.connect",
+  "session.compact",
+  "session.fork",
+  "session.undo",
+  "session.redo",
+  "messages.copy",
+  "session.aside",
+  "prompt.skills",
+  "session.interrupt",
+  "session.background",
+  "session.toggle.thinking",
+  "session.verbosity.cycle",
+  "session.toggle.exploration_grouping",
+  "session.child.first",
+  "session.queued_prompts",
+  "session.parent",
+  "open.menu",
+  "session.cd",
+  "session.move",
+  "prompt.editor",
+  "diff.open",
+  "session.terminal",
+  "terminal.toggle",
+  "terminal.select",
+  "terminal.close",
+  "plugins.list",
+  "stats.open",
+  "server.pair",
+  "service.restart",
+  "location.reload",
+  "opencode.debug",
+  "opencode.highlights",
+  "opencode.status",
+  "session.new",
+  "session.clear",
+  "session.find",
+  "session.timeline",
+  "app.debug",
+  "app.console",
+])
+
+let activeDialogs: ReturnType<typeof createBalatroDialogs> | undefined
+
+export function openBalatroPack() {
+  activeDialogs?.openPack()
+}
+
+type SessionRecord = {
+  version: number
+  sessionID: string
+  savedAt: number
+  run: BalatroSave
+}
+
+function BalatroSessionState(props: { context: Plugin.Context; sessionID: string }) {
+  const [record, updateRecord] = props.context.storage.store<SessionRecord>(`record.${props.sessionID}`, {
+    initial: { version: 1, sessionID: props.sessionID, savedAt: 0, run: createInitialSave() },
+  })
+  let disposed = false
+  let hydrating = true
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let last = JSON.stringify(record.run ?? createInitialSave())
+
+  async function saveRecord(run: BalatroSave) {
+    await updateRecord((draft) => {
+      draft.version = 1
+      draft.sessionID = props.sessionID
+      draft.savedAt = Date.now()
+      draft.run = run
+    })
+  }
+
+  onMount(() => {
+    balatroStore.flush()
+    const run = record.run?.hasSave ? record.run : createInitialSave()
+    balatroStore.restore(run)
+    setActiveSessionID(props.sessionID)
+    hydrating = false
+    if (!run.hasSave) queueMicrotask(() => activeDialogs?.openDeckSelect())
+  })
+
+  createEffect(() => {
+    const run = balatroStore.snapshot()
+    if (hydrating || balatroStore.state.animating) return
+    const json = JSON.stringify(run)
+    if (json === last) return
+    clearTimeout(timer)
+    timer = setTimeout(() => {
+      if (disposed || deletedSessions.has(props.sessionID)) return
+      last = json
+      void saveRecord(run)
+    }, 0)
+  })
+
+  createEffect(() => {
+    if (!balatroStore.state.hasSave) return
+    const deck = DECKS.find((entry) => entry.id === balatroStore.state.deckId)?.name ?? balatroStore.state.deckId
+    const title = `balatro · ${deck} · Ante ${balatroStore.state.ante}`
+    void props.context.client.session.update({ sessionID: props.sessionID, title }).catch(() => {})
+  })
+
+  onCleanup(() => {
+    disposed = true
+    clearTimeout(timer)
+    balatroStore.flush()
+    const run = balatroStore.snapshot()
+    if (!deletedSessions.has(props.sessionID) && activeSessionID() === props.sessionID) {
+      void saveRecord(run).then(() => props.context.storage.flush())
+    }
+    if (activeSessionID() === props.sessionID) setActiveSessionID(undefined)
+  })
+
+  return null
+}
+
+export default Plugin.define({
+  id: "balatro.game",
+  setup(context) {
+    const dialogs = createBalatroDialogs(context)
+    activeDialogs = dialogs
+
+    context.ui.slot({
+      prepend: "prompt.footer",
+      render: (props) => <BalatroStatusBar sessionID={props.sessionID} />,
+    })
+
+    context.ui.slot({
+      append: "prompt.metadata",
+      render: () => <BalatroPromptInfo />,
+    })
+
+    context.ui.slot({
+      append: "sidebar.content",
+      render: (props) => <BalatroSidebar sessionID={props.sessionID} />,
+    })
+
+    context.ui.slot({
+      prepend: "session.composer.top",
+      render: (props) => <BalatroSessionState context={context} sessionID={props.sessionID} />,
+    })
+
+    context.ui.slot({
+      append: "app",
+      render() {
+        const data = useData()
+        const client = useClient()
+        const local = useLocal()
+        const toast = useToast()
+
+        const unregisterScope = registerCommandScope(BALATRO_AGENT_ID, {
+          filter: (command) =>
+            Boolean(
+              command.id?.startsWith("balatro.") ||
+                (command.id !== undefined && BALATRO_ALLOWED_COMMANDS.has(command.id)),
+            ),
+          disabled: BALATRO_DISABLED_COMMANDS,
+          settings: false,
+          unknownSlashMessage: "Unknown balatro command",
+          commandsOnly: true,
+          plainInputMessage: "balatro accepts commands only · /balatro for the menu",
+        })
+        onCleanup(unregisterScope)
+
+        onCleanup(
+          context.data.on("session.deleted", (event) => {
+            const sessionID = event.data.sessionID
+            deletedSessions.add(sessionID)
+            if (activeSessionID() === sessionID) {
+              setActiveSessionID(undefined)
+              balatroStore.restore(createInitialSave())
+            }
+            void context.storage.flush().then(() => context.storage.remove(`record.${sessionID}`))
+            setTimeout(() => void context.storage.remove(`record.${sessionID}`), 300)
+          }),
+        )
+
+        const [migration, updateMigration] = context.storage.store<{ done: boolean }>("migration", {
+          initial: { done: false },
+        })
+        let migrated = false
+        async function migrateLegacy() {
+          if (migrated || migration.done) return
+          const [legacy] = context.storage.store<{ run: BalatroSave }>("save", {
+            initial: { run: createInitialSave() },
+          })
+          if (!legacy.run?.hasSave) {
+            migrated = true
+            await updateMigration((draft) => {
+              draft.done = true
+            })
+            return
+          }
+          const location = context.location
+          if (!location) return
+          const existing = data.session.list().find((session) => session.title === "Imported Game")
+          const created =
+            existing ?? data.session.create({ title: "Imported Game", agent: BALATRO_AGENT_ID, location })
+          const [, updateRecord] = context.storage.store<SessionRecord>(`record.${created.id}`, {
+            initial: { version: 1, sessionID: created.id, savedAt: 0, run: createInitialSave() },
+          })
+          await updateRecord((draft) => {
+            draft.version = 1
+            draft.sessionID = created.id
+            draft.savedAt = Date.now()
+            draft.run = legacy.run
+          })
+          migrated = true
+          await updateMigration((draft) => {
+            draft.done = true
+          })
+        }
+        let migrationAttempts = 0
+        function tryMigrate() {
+          if (migrated || migration.done) return
+          if (!context.location) {
+            if (++migrationAttempts < 50) setTimeout(tryMigrate, 100)
+            return
+          }
+          void migrateLegacy()
+        }
+        queueMicrotask(tryMigrate)
+        createEffect(
+          on(
+            () => client.connection.status(),
+            (status) => {
+              if (status === "connected") tryMigrate()
+            },
+          ),
+        )
+
+        const balatroAgentAvailable = () =>
+          local.agent.list().some((agent) => agent.id === BALATRO_AGENT_ID)
+
+        function ensureBalatroSession(): "created" | "existing" | undefined {
+          const route = context.ui.router.current()
+          const agent = balatroAgentAvailable() ? BALATRO_AGENT_ID : undefined
+          if (route.type !== "session") {
+            const location = context.location
+            if (!location) return
+            const created = data.session.create({ location, ...(agent ? { agent } : {}) })
+            context.ui.router.navigate({ type: "session", sessionID: created.id })
+            return "created"
+          }
+          if (agent && local.agent.current()?.id !== agent) {
+            local.agent.set(agent)
+            client.api.session.switchAgent({ sessionID: route.sessionID, agent }).catch(() => {})
+          }
+          return "existing"
+        }
+
+        const cmdName = (short: string) => short
+        const inShop = () => {
+          if (balatroStore.state.animating) {
+            toast.show({ message: "Deal in progress", variant: "warning" })
+            return false
+          }
+          if (balatroStore.state.phase === "shop") return true
+          toast.show({ message: "Shop is not open", variant: "warning" })
+          return false
+        }
+
+        context.keymap.layer(() => ({
+          mode: "global",
+          commands: [
+            {
+              id: "balatro.menu",
+              title: "balatro Menu",
+              description: "Open balatro game menu",
+              group: "balatro",
+              palette: true,
+              slash: { name: "balatro" },
+              run() {
+                const state = ensureBalatroSession()
+                if (state !== "created") dialogs.openMenu()
+              },
+            },
+            {
+              id: "balatro.play",
+              title: "balatro Play Cards",
+              description: "Play 1-5 cards by index or open card selector",
+              group: "balatro",
+              palette: true,
+              slash: { name: cmdName("play"), arguments: true },
+              async run(input) {
+                if (balatroStore.state.phase !== "playing") {
+                  toast.show({ message: "Not currently in a blind", variant: "warning" })
+                  return
+                }
+                const indices = parseIndices(input, balatroStore.state.hand.length)
+                if (indices === undefined) {
+                  toast.show({ message: `Usage: /${cmdName("play")} 1 2 3`, variant: "warning" })
+                  return
+                }
+                if (indices.length === 0) {
+                  balatroStore.openCardSelect("play")
+                  return
+                }
+                const res = await balatroStore.playIndices(indices)
+                if (!res.ok && res.error) {
+                  toast.show({ message: res.error, variant: "warning" })
+                }
+              },
+            },
+            {
+              id: "balatro.buy",
+              title: "balatro Buy",
+              description: "Buy a shop item by index or open the item selector",
+              group: "balatro",
+              palette: true,
+              slash: { name: cmdName("buy"), arguments: true },
+              run(input) {
+                if (!inShop()) return
+                const indices = parseIndices(
+                  input,
+                  balatroStore.state.shopItems.filter((item) => !item.sold).length,
+                )
+                if (indices === undefined) {
+                  toast.show({ message: `Usage: /${cmdName("buy")} 1 2 3`, variant: "warning" })
+                  return
+                }
+                if (indices.length === 0) {
+                  balatroStore.openCardSelect("buy")
+                  return
+                }
+                const res = balatroStore.buyIndices(indices)
+                if (!res.ok) {
+                  toast.show({ message: res.reason ?? "Cannot buy", variant: "warning" })
+                } else if (res.openedPack) {
+                  dialogs.openPack()
+                }
+              },
+            },
+            {
+              id: "balatro.reroll",
+              title: "balatro Reroll Shop",
+              description: "Reroll the shop",
+              group: "balatro",
+              palette: true,
+              slash: { name: cmdName("reroll") },
+              run() {
+                if (!inShop()) return
+                const res = balatroStore.rerollShop()
+                if (!res.ok) {
+                  toast.show({ message: res.reason ?? "Cannot reroll", variant: "warning" })
+                }
+              },
+            },
+            {
+              id: "balatro.next",
+              title: "balatro Next Round",
+              description: "Leave the shop and pick the next blind",
+              group: "balatro",
+              palette: true,
+              slash: { name: cmdName("next") },
+              run() {
+                if (balatroStore.state.phase === "blinds") {
+                  if (balatroStore.state.animating) {
+                    toast.show({ message: "Deal in progress", variant: "warning" })
+                    return
+                  }
+                  dialogs.openBlinds()
+                  return
+                }
+                if (!inShop()) return
+                balatroStore.nextRoundFromShop()
+                dialogs.openBlinds()
+              },
+            },
+            {
+              id: "balatro.blinds",
+              title: "balatro Blinds",
+              description: "View the blinds for this ante",
+              group: "balatro",
+              palette: true,
+              slash: { name: cmdName("blinds") },
+              run() {
+                if (!balatroStore.isActive()) {
+                  toast.show({ message: "No active balatro run", variant: "warning" })
+                  return
+                }
+                dialogs.openBlinds()
+              },
+            },
+            {
+              id: "balatro.discard",
+              title: "balatro Discard Cards",
+              description: "Discard 1-5 cards by index or open card selector",
+              group: "balatro",
+              palette: true,
+              slash: { name: cmdName("discard"), arguments: true },
+              async run(input) {
+                if (balatroStore.state.phase !== "playing") {
+                  toast.show({ message: "Not currently in a blind", variant: "warning" })
+                  return
+                }
+                const indices = parseIndices(input, balatroStore.state.hand.length)
+                if (indices === undefined) {
+                  toast.show({ message: `Usage: /${cmdName("discard")} 1 2 3`, variant: "warning" })
+                  return
+                }
+                if (indices.length === 0) {
+                  balatroStore.openCardSelect("discard")
+                  return
+                }
+                const res = await balatroStore.discardIndices(indices)
+                if (!res.ok && res.error) {
+                  toast.show({ message: res.error, variant: "warning" })
+                }
+              },
+            },
+            {
+              id: "balatro.jokers",
+              title: "balatro Jokers",
+              description: "Manage Jokers (reorder or sell)",
+              group: "balatro",
+              palette: true,
+              slash: { name: cmdName("jokers") },
+              run() {
+                if (!balatroStore.isActive()) {
+                  toast.show({ message: "No active balatro run", variant: "warning" })
+                  return
+                }
+                dialogs.openJokers()
+              },
+            },
+            {
+              id: "balatro.items",
+              title: "balatro Consumables",
+              description: "Manage Consumables (use or sell)",
+              group: "balatro",
+              palette: true,
+              slash: { name: cmdName("items") },
+              run() {
+                if (!balatroStore.isActive()) {
+                  toast.show({ message: "No active balatro run", variant: "warning" })
+                  return
+                }
+                dialogs.openConsumables()
+              },
+            },
+            {
+              id: "balatro.status",
+              title: "balatro Run Status",
+              description: "View current run status",
+              group: "balatro",
+              palette: true,
+              slash: { name: cmdName("status") },
+              run() {
+                if (!balatroStore.isActive()) {
+                  toast.show({ message: "No active balatro run", variant: "warning" })
+                  return
+                }
+                dialogs.openStatus()
+              },
+            },
+            {
+              id: "balatro.sort",
+              title: "balatro Toggle Sort",
+              group: "balatro",
+              bind: "shift+tab",
+              enabled: () =>
+                balatroStore.state.phase === "playing" &&
+                !balatroStore.state.cardSelect &&
+                !balatroStore.state.animating,
+              run() {
+                balatroStore.toggleSortMode()
+              },
+            },
+          ],
+        }))
+
+        return null
+      },
+    })
+  },
+})

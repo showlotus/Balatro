@@ -1,0 +1,110 @@
+import { StyledText, type RGBA, type MarkdownInlineHook, type MarkdownInlineSpan, type TextChunk } from "@opentui/core"
+import type { ComponentTheme } from "../../../theme/component"
+
+export interface GameColors {
+  red: RGBA
+  black: RGBA
+  chips: RGBA
+  mult: RGBA
+  xmult: RGBA
+  money: RGBA
+}
+
+export const GAME_COLORS_FILTER = ["♠", "♥", "♦", "♣", "Chips", "Mult", "$"]
+
+const TOKEN = /((?:[0-9JQKA]+)?[♠♥♦♣]|\+\d+ Chips|Chips \d+|\+\d+ Mult|Mult \d+|X\d+(?:\.\d+)? Mult|[+-]?\$[\d,]+)/g
+const SUIT = /[♠♥♦♣]/
+const RED_SUITS = new Set(["♥", "♦"])
+
+export function gameColors(theme: ComponentTheme, newDesigns: boolean): GameColors {
+  const step = newDesigns ? 400 : 200
+  const blue = (theme.hue as Record<string, Record<typeof step, RGBA> | undefined>).blue?.[step]
+  const red = theme.text.feedback.error.base
+  const info = theme.text.feedback.info.base
+  return {
+    red,
+    black: info,
+    chips: blue ?? info,
+    mult: red,
+    xmult: theme.text.feedback.warning.base,
+    money: moneyColor(theme),
+  }
+}
+
+export function moneyColor(theme: ComponentTheme) {
+  return theme.markdown.strong
+}
+
+export function handColor(theme: ComponentTheme, name: string | undefined, newDesigns = false): RGBA | undefined {
+  if (!name) return
+  const step = newDesigns ? 400 : 200
+  const alt = newDesigns ? 300 : 500
+  const hues = theme.hue as Record<string, Record<number, RGBA> | undefined>
+  const categorical = (index: number, level: number) => {
+    if (theme.categorical.length === 0) return
+    return (theme.categorical[index % theme.categorical.length] as Record<number, RGBA> | undefined)?.[level]
+  }
+  const hue = (key: string, level: number) => hues[key]?.[level]
+  const same = (left: RGBA | undefined, right: RGBA | undefined) =>
+    Boolean(left && right && left.r === right.r && left.g === right.g && left.b === right.b && left.a === right.a)
+  switch (name) {
+    case "High Card":
+      return theme.text.muted
+    case "Pair":
+      return hue("green", step) ?? categorical(2, step) ?? theme.text.feedback.success.base
+    case "Two Pair":
+      return hue("cyan", step) ?? hue("blue", alt) ?? categorical(0, step) ?? theme.text.feedback.info.base
+    case "Three of a Kind":
+      return hue("blue", step) ?? categorical(0, step) ?? theme.text.feedback.info.base
+    case "Straight":
+      return hue("yellow", step) ?? hue("orange", alt) ?? theme.text.feedback.warning.base
+    case "Flush":
+      return hue("orange", step) ?? categorical(3, step) ?? theme.text.feedback.warning.base
+    case "Full House":
+      return hue("purple", step) ?? categorical(1, step)
+    case "Four of a Kind":
+      return hue("red", step) ?? theme.text.feedback.error.base
+    case "Straight Flush": {
+      const pink = hue("pink", step)
+      if (pink) return pink
+      const gold = theme.markdown.strong
+      if (gold && !same(gold, hue("orange", step))) return gold
+      return hue("red", alt) ?? hue("purple", alt) ?? theme.text.base
+    }
+    default:
+      return theme.text.muted
+  }
+}
+
+function tokenColor(token: string, colors: GameColors): RGBA {
+  const suit = token.match(SUIT)?.[0]
+  if (suit) return RED_SUITS.has(suit) ? colors.red : colors.black
+  if (/^[+-]?\$/.test(token)) return colors.money
+  if (token.includes("Chips")) return colors.chips
+  if (token.startsWith("X")) return colors.xmult
+  return colors.mult
+}
+
+function split(text: string, colors: GameColors): { text: string; fg?: RGBA }[] {
+  return text
+    .split(TOKEN)
+    .map((part, index) => ({ text: part, fg: index % 2 === 1 ? tokenColor(part, colors) : undefined }))
+    .filter((part) => part.text.length > 0)
+}
+
+export function colorizeSpans(spans: MarkdownInlineSpan[], colors: GameColors): MarkdownInlineSpan[] {
+  return spans.flatMap((span) => split(span.text, colors).map((part) => ({ ...span, ...part })))
+}
+
+export function colorizeText(text: string, colors: GameColors): StyledText {
+  const chunks: TextChunk[] = split(text, colors).map((part) => ({ __isChunk: true, ...part }))
+  return new StyledText(chunks)
+}
+
+export function solidText(text: string, fg: RGBA): StyledText {
+  return new StyledText([{ __isChunk: true, text, fg }])
+}
+
+export function createGameHook(colors: () => GameColors): MarkdownInlineHook {
+  return (spans) => colorizeSpans(spans, colors())
+}

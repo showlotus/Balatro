@@ -1,0 +1,136 @@
+import { createMemo, createSignal, onMount, Show } from "solid-js"
+import { usePromptRef } from "../../../context/prompt"
+import { parseSlashHead } from "../../../prompt/parse"
+import { useRoute } from "../../../context/route"
+import { useTheme } from "../../../context/theme"
+import { moneyColor } from "./colors"
+import { activeSessionID } from "./session"
+import { balatroStore, cardLabel, parseIndices } from "./store"
+
+const SELECTION_COMMANDS: Record<string, "play" | "discard"> = {
+  play: "play",
+  "balatro:play": "play",
+  discard: "discard",
+  "balatro:discard": "discard",
+}
+
+export function BalatroStatusBar(props: { sessionID?: string }) {
+  const theme = useTheme()
+  const state = balatroStore.state
+
+  const summary = () => {
+    const jokerNames =
+      state.jokers.length > 0
+        ? state.jokers.map((j, i) => `${i + 1}. ${j.name}`).join(" · ")
+        : "None"
+    return `Jokers (${state.jokers.length}/${state.jokerSlots}): ${jokerNames}  |  Items (${state.consumables.length}/${state.consumableSlots})`
+  }
+
+  const blinds = () => {
+    if (state.phase !== "blinds") return
+    const blind = state.blinds[state.currentBlindIndex]
+    if (!blind) return
+    return `Ante ${state.ante}/${state.maxAnte} · ${blind.name} · Target ${blind.target} · /next to choose`
+  }
+
+  return (
+    <Show when={props.sessionID !== undefined && activeSessionID() === props.sessionID && balatroStore.isActive()}>
+      <box flexShrink={blinds() ? 0 : 1} minWidth={0}>
+        <text fg={blinds() ? theme.text.base : theme.text.muted} wrapMode="none">
+          {blinds() ?? summary()}
+        </text>
+      </box>
+    </Show>
+  )
+}
+
+export function BalatroPromptInfo() {
+  const theme = useTheme()
+  const prompt = usePromptRef()
+  const route = useRoute()
+  const state = balatroStore.state
+  const [ready, setReady] = createSignal(false)
+  onMount(() => setReady(true))
+  const sessionID = () => (route.data.type === "session" ? route.data.sessionID : undefined)
+
+  const hint = createMemo(() => {
+    if (!ready() || state.phase !== "playing") return
+    const head = parseSlashHead(prompt.current?.current.text ?? "")
+    const verb = head ? SELECTION_COMMANDS[head.name] : undefined
+    if (!head || !verb) return
+    const indices = parseIndices(head.arguments, state.hand.length)
+    if (indices === undefined) return { text: `Usage: /${head.name} 1 2 3`, error: true }
+    if (indices.length === 0)
+      return {
+        text: "Cards: 1 3 5 or 1-3 · max 5 · Enter opens card selector",
+        error: false,
+      }
+    const preview = balatroStore.preview(indices, verb)
+    if ("error" in preview) return { text: preview.error, error: true }
+    const cards = preview.cards.map(cardLabel).join(" ")
+    if (!preview.score) {
+      return { text: `Discard ${cards} · ${state.discardsLeft - 1}/${state.maxDiscards} left`, error: false }
+    }
+    const { name, totalChips, totalMult, gained } = preview.score
+    return {
+      text: `Play ${cards} · ${name} · ${totalChips} × ${totalMult} = +${gained}`,
+      error: false,
+    }
+  })
+
+  const round = () => {
+    const blind = state.blinds[state.currentBlindIndex]
+    const ante = `Ante ${state.ante}/${state.maxAnte}`
+    switch (state.phase) {
+      case "playing":
+        return blind
+          ? `${ante} · ${blind.name} · ${state.score}/${state.targetScore} · Hands ${state.handsLeft}/${state.maxHands} · Discards ${state.discardsLeft}/${state.maxDiscards} · $${state.money}`
+          : `${ante} · ${state.score}/${state.targetScore} · $${state.money}`
+      case "blinds":
+        return blind ? `${ante} · ${blind.name} · Target ${blind.target}` : ante
+      case "shop":
+        return `${ante} · Shop · $${state.money}`
+      case "pack":
+        return `${ante} · Pack${state.activePack ? `: ${state.activePack.name}` : ""}`
+      case "gameover":
+        return `${ante} · Game Over`
+      case "victory":
+        return `${ante} · Victory`
+      default:
+        return undefined
+    }
+  }
+
+  const line = () => {
+    const current = hint()
+    if (current) return { text: current.text, error: current.error, strong: true }
+    const summary = round()
+    if (summary) return { text: summary, error: false, strong: false }
+    return undefined
+  }
+
+  const withMoney = (text: string) =>
+    text.split(/(\$[\d,]+)/g).map((part, index) =>
+      index % 2 === 1 ? <span style={{ fg: moneyColor(theme) }}>{part}</span> : part,
+    )
+
+  return (
+    <Show when={sessionID() !== undefined && activeSessionID() === sessionID() ? line() : undefined}>
+      {(current) => (
+        <text
+          flexShrink={0}
+          wrapMode="none"
+          fg={
+            current().error
+              ? theme.text.feedback.warning.base
+              : current().strong
+                ? theme.text.base
+                : theme.text.muted
+          }
+        >
+          {withMoney(current().text ?? "")}
+        </text>
+      )}
+    </Show>
+  )
+}
