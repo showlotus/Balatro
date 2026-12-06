@@ -13,6 +13,10 @@ consumables, and Tags stay visible in the sidebar and status bar.
 
 Everything runs on your machine. There is no model, API key, or remote service involved.
 
+<p align="center">
+  <img src="./res/screen.png" alt="balatro gameplay screenshot" width="900">
+</p>
+
 This is an early playable build. The run loop, economy, shop, Jokers, consumables, booster packs,
 and save system work; the card pool and some rule interactions are still being filled in.
 
