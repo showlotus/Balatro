@@ -1,4 +1,18 @@
 
+# [0.1.0-alpha.2](https://github.com/showlotus/Balatro/compare/v0.1.0-alpha.1...v0.1.0-alpha.2) (2026-12-06)
+
+
+### Bug Fixes
+
+* align packaged README logo path ([14bbec8](https://github.com/showlotus/Balatro/commit/14bbec8f3f6e89a6e6581970a7edc23cf7f965e1))
+* update gameplay screenshot in resources ([bdff40a](https://github.com/showlotus/Balatro/commit/bdff40a2173b9a5944873c03754530f79ec3890b))
+* update logo references and remove unused logo files ([6ed5a65](https://github.com/showlotus/Balatro/commit/6ed5a65e36d9482a54995809e4428e01bdb5efa7))
+
+
+### Features
+
+* unify consumables naming and colorize gameplay stats ([957ffcd](https://github.com/showlotus/Balatro/commit/957ffcded322c6b497b9339f52f04ba4f1d134f9))
+
 # [0.1.0-alpha.1](https://github.com/showlotus/Balatro/compare/cc17685ba244c575ed78e2e4d1eaf477157fb00b...v0.1.0-alpha.1) (2026-12-06)
 
 
