@@ -27,8 +27,8 @@ jobs:
       - name: Extract release notes
         run: |
           awk -v ver="${GITHUB_REF_NAME#v}" '
-            $0 ~ "^## \\[" ver "\\]" { found=1; next }
-            found && /^## \[/ { exit }
+            $0 ~ "^#+ \\[?" ver "\\]?" { found=1; next }
+            found && /^#+ / { exit }
             found { print }
           ' CHANGELOG.md > /tmp/release-notes.md
       - name: Commit and push CHANGELOG

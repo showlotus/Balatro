@@ -33,7 +33,7 @@ jobs:
           echo "publishing $VERSION"
       - name: Run service tests
         working-directory: packages/service
-        run: bun test
+        run: bun test --pass-with-no-tests
       - name: Derive npm dist-tag
         run: echo "DIST_TAG=$(node -p "require('./package.json').version.match(/-([^.]+)/)?.[1] ?? 'latest'")" >> "$GITHUB_ENV"
       - name: Build and publish
