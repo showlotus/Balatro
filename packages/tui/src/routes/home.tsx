@@ -1,4 +1,5 @@
 import { Prompt, type PromptRef } from "../component/prompt"
+import { useRandomRailColor } from "../component/prompt/random-rail"
 import { createEffect, createMemo, createSignal, onMount, Show, untrack } from "solid-js"
 import { Logo } from "../component/logo"
 import { useArgs } from "../context/args"
@@ -29,6 +30,7 @@ export function Home() {
   const nav = useRoute()
   const dimensions = useTerminalDimensions()
   const [logoWidth, setLogoWidth] = createSignal(0)
+  const randomRail = useRandomRailColor()
   // Global MCP elicitations can arrive without a session route, so keep them reachable from Home.
   const currentLocation = () => route.location ?? data.location.default()
   const forms = createMemo(() => data.session.form.list("global", currentLocation()) ?? [])
@@ -106,7 +108,7 @@ export function Home() {
         <box height={1} flexShrink={0} />
         <UpdateNotification width={logoWidth()} />
         <box width="100%" maxWidth={75} zIndex={1000} paddingTop={1} flexShrink={0} position="relative">
-          <Prompt ref={bind} disabled={forms().length > 0} onEmptySubmit={startGame} />
+          <Prompt ref={bind} disabled={forms().length > 0} onEmptySubmit={startGame} rail={randomRail} />
         </box>
         <box flexGrow={1} minHeight={0} />
       </box>

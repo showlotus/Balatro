@@ -304,9 +304,9 @@ export default Plugin.define({
           commands: [
             {
               id: "balatro.menu",
-              title: "balatro Menu",
-              description: "Open balatro game menu",
-              group: "balatro",
+              title: "Balatro Menu",
+              description: "Open Balatro game menu",
+              group: "Balatro",
               palette: true,
               slash: { name: "balatro" },
               run() {
@@ -316,9 +316,9 @@ export default Plugin.define({
             },
             {
               id: "balatro.play",
-              title: "balatro Play Cards",
-              description: "Play 1-5 cards by index or open card selector",
-              group: "balatro",
+              title: "Balatro Play Cards",
+              description: "Open the card selector to play cards",
+              group: "Balatro",
               palette: true,
               slash: { name: cmdName("play"), arguments: true },
               async run(input) {
@@ -328,7 +328,7 @@ export default Plugin.define({
                 }
                 const indices = parseIndices(input, balatroStore.state.hand.length)
                 if (indices === undefined) {
-                  toast.show({ message: `Usage: /${cmdName("play")} 1 2 3`, variant: "warning" })
+                  toast.show({ message: "Open the card selector with /play", variant: "warning" })
                   return
                 }
                 if (indices.length === 0) {
@@ -343,9 +343,9 @@ export default Plugin.define({
             },
             {
               id: "balatro.buy",
-              title: "balatro Buy",
-              description: "Buy a shop item by index or open the item selector",
-              group: "balatro",
+              title: "Balatro Buy",
+              description: "Open the item selector",
+              group: "Balatro",
               palette: true,
               slash: { name: cmdName("buy"), arguments: true },
               run(input) {
@@ -355,7 +355,7 @@ export default Plugin.define({
                   balatroStore.state.shopItems.filter((item) => !item.sold).length,
                 )
                 if (indices === undefined) {
-                  toast.show({ message: `Usage: /${cmdName("buy")} 1 2 3`, variant: "warning" })
+                  toast.show({ message: "Open the item selector with /buy", variant: "warning" })
                   return
                 }
                 if (indices.length === 0) {
@@ -372,9 +372,9 @@ export default Plugin.define({
             },
             {
               id: "balatro.reroll",
-              title: "balatro Reroll Shop",
+              title: "Balatro Reroll Shop",
               description: "Reroll the shop",
-              group: "balatro",
+              group: "Balatro",
               palette: true,
               slash: { name: cmdName("reroll") },
               run() {
@@ -387,9 +387,9 @@ export default Plugin.define({
             },
             {
               id: "balatro.next",
-              title: "balatro Next Round",
+              title: "Balatro Next Round",
               description: "Leave the shop and pick the next blind",
-              group: "balatro",
+              group: "Balatro",
               palette: true,
               slash: { name: cmdName("next") },
               run() {
@@ -408,9 +408,9 @@ export default Plugin.define({
             },
             {
               id: "balatro.blinds",
-              title: "balatro Blinds",
+              title: "Balatro Blinds",
               description: "View the blinds for this ante",
-              group: "balatro",
+              group: "Balatro",
               palette: true,
               slash: { name: cmdName("blinds") },
               run() {
@@ -423,9 +423,9 @@ export default Plugin.define({
             },
             {
               id: "balatro.discard",
-              title: "balatro Discard Cards",
-              description: "Discard 1-5 cards by index or open card selector",
-              group: "balatro",
+              title: "Balatro Discard Cards",
+              description: "Open the card selector to discard cards",
+              group: "Balatro",
               palette: true,
               slash: { name: cmdName("discard"), arguments: true },
               async run(input) {
@@ -435,7 +435,7 @@ export default Plugin.define({
                 }
                 const indices = parseIndices(input, balatroStore.state.hand.length)
                 if (indices === undefined) {
-                  toast.show({ message: `Usage: /${cmdName("discard")} 1 2 3`, variant: "warning" })
+                  toast.show({ message: "Open the card selector with /discard", variant: "warning" })
                   return
                 }
                 if (indices.length === 0) {
@@ -450,9 +450,9 @@ export default Plugin.define({
             },
             {
               id: "balatro.jokers",
-              title: "balatro Jokers",
+              title: "Balatro Jokers",
               description: "Manage Jokers (reorder or sell)",
-              group: "balatro",
+              group: "Balatro",
               palette: true,
               slash: { name: cmdName("jokers") },
               run() {
@@ -465,9 +465,9 @@ export default Plugin.define({
             },
             {
               id: "balatro.items",
-              title: "balatro Consumables",
+              title: "Balatro Consumables",
               description: "Manage Consumables (use or sell)",
-              group: "balatro",
+              group: "Balatro",
               palette: true,
               slash: { name: cmdName("items") },
               run() {
@@ -480,9 +480,9 @@ export default Plugin.define({
             },
             {
               id: "balatro.status",
-              title: "balatro Run Status",
+              title: "Balatro Run Status",
               description: "View current run status",
-              group: "balatro",
+              group: "Balatro",
               palette: true,
               slash: { name: cmdName("status") },
               run() {
@@ -495,8 +495,8 @@ export default Plugin.define({
             },
             {
               id: "balatro.sort",
-              title: "balatro Toggle Sort",
-              group: "balatro",
+              title: "Balatro Toggle Sort",
+              group: "Balatro",
               bind: "shift+tab",
               enabled: () =>
                 balatroStore.state.phase === "playing" &&

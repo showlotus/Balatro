@@ -109,36 +109,36 @@ export function BalatroCardSelectPanel(props: { onOpenedPack?: () => void }) {
     enabled: () => Boolean(sel()),
     priority: 10,
     commands: [
-      { bind: "left", title: "Previous card", group: "balatro", run: () => balatroStore.moveCardSelectCursor(-1) },
-      { bind: "right", title: "Next card", group: "balatro", run: () => balatroStore.moveCardSelectCursor(1) },
-      { bind: "up", title: "Previous card", group: "balatro", run: () => balatroStore.moveCardSelectCursor(-1) },
-      { bind: "down", title: "Next card", group: "balatro", run: () => balatroStore.moveCardSelectCursor(1) },
-      { bind: "tab", title: "Next card", group: "balatro", run: () => balatroStore.moveCardSelectCursor(1) },
+      { bind: "left", title: "Previous card", group: "Balatro", run: () => balatroStore.moveCardSelectCursor(-1) },
+      { bind: "right", title: "Next card", group: "Balatro", run: () => balatroStore.moveCardSelectCursor(1) },
+      { bind: "up", title: "Previous card", group: "Balatro", run: () => balatroStore.moveCardSelectCursor(-1) },
+      { bind: "down", title: "Next card", group: "Balatro", run: () => balatroStore.moveCardSelectCursor(1) },
+      { bind: "tab", title: "Next card", group: "Balatro", run: () => balatroStore.moveCardSelectCursor(1) },
       {
         bind: "shift+tab",
         title: "Toggle sort",
-        group: "balatro",
+        group: "Balatro",
         enabled: () => sel()?.mode !== "buy",
         run: () => balatroStore.toggleSortMode(),
       },
       {
         bind: "space",
         title: "Toggle card",
-        group: "balatro",
+        group: "Balatro",
         run: () => {
           const current = sel()
           if (current) balatroStore.toggleCardSelectAt(current.cursor)
         },
       },
-      { bind: "return", title: "Confirm", group: "balatro", run: () => confirm() },
+      { bind: "return", title: "Confirm", group: "Balatro", run: () => confirm() },
       {
         bind: "ctrl+return",
         title: "Play / discard selected",
-        group: "balatro",
+        group: "Balatro",
         enabled: () => sel()?.mode !== "buy",
         run: () => confirm(true),
       },
-      { bind: "escape", title: "Cancel", group: "balatro", run: () => balatroStore.closeCardSelect() },
+      { bind: "escape", title: "Cancel", group: "Balatro", run: () => balatroStore.closeCardSelect() },
     ],
   }))
 
@@ -196,7 +196,7 @@ export function BalatroCardSelectPanel(props: { onOpenedPack?: () => void }) {
                       }
                       attributes={isSelected() ? TextAttributes.BOLD : undefined}
                     >
-                      {`${isSelected() ? "●" : "○"} ${index() + 1}:${entry.label}`}
+                      {`${isSelected() ? "●" : "○"} ${entry.label}`}
                     </text>
                   </box>
                 )

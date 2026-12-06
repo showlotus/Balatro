@@ -18,11 +18,11 @@ await mkdir(archiveDir, { recursive: true })
 const readme = path.resolve(dir, "../../README.md")
 if (existsSync(readme)) {
   const source = await Bun.file(readme).text()
-  const npmReadme = source.replace(
-    /<picture>[\s\S]*?<\/picture>/,
-    '<img src="https://raw.githubusercontent.com/showlotus/balatro/main/logo-mid.png" alt="balatro logo">',
+  const npmReadme = source.replaceAll(
+    'src="./balatro-logo-color.png"',
+    'src="https://raw.githubusercontent.com/showlotus/balatro/main/balatro-logo-color.png"',
   )
-  if (npmReadme === source) throw new Error(`README logo block is missing: ${readme}`)
+  if (npmReadme === source) throw new Error(`README logo image is missing: ${readme}`)
   await Bun.write(path.join(root, "@showlotus/balatro", "README.md"), npmReadme)
 }
 await packDistribution({

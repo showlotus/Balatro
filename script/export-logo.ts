@@ -9,6 +9,15 @@ const themes: Record<string, { fg: RGBA; sh: RGBA }> = {
   light: { fg: [45, 45, 45, 255], sh: [0, 0, 0, 64] },
   mid: { fg: [77, 107, 254, 255], sh: [77, 107, 254, 64] },
 }
+const palette: RGBA[] = [
+  [255, 92, 138, 255],
+  [255, 159, 67, 255],
+  [255, 217, 61, 255],
+  [78, 203, 113, 255],
+  [46, 204, 207, 255],
+  [77, 121, 255, 255],
+  [166, 107, 255, 255],
+]
 const BG: RGBA = [0, 0, 0, 0]
 
 const map: Record<string, [number, number]> = {
@@ -25,11 +34,22 @@ const scale = Math.max(1, Number(flag("--scale", "2")))
 const out = argv.find((a) => !a.startsWith("--"))
 const jobs = out
   ? [{ out, theme: flag("--theme", "dark") }]
-  : Object.keys(themes).map((theme) => ({ out: path.resolve(import.meta.dir, "..", `balatro-logo-${theme}.png`), theme }))
+  : [...Object.keys(themes), "color"].map((theme) => ({
+      out: path.resolve(import.meta.dir, "..", `balatro-logo-${theme}.png`),
+      theme,
+    }))
 
 const rows = logo.left.map((l, i) => l + " " + (logo.right[i] ?? ""))
 const charsW = Math.max(...rows.map((r) => r.length))
 const halfH = rows.length * 2
+const leftWidth = logo.left[0]?.length ?? 0
+const leftLetters = Math.ceil(leftWidth / 5)
+const rightLetters = Math.ceil((logo.right[0]?.length ?? 0) / 5)
+
+function letterIndex(cx: number) {
+  if (cx < leftWidth) return Math.min(leftLetters - 1, Math.floor(cx / 5))
+  return Math.min(leftLetters + rightLetters - 1, leftLetters + Math.floor((cx - leftWidth - 1) / 5))
+}
 
 const grid: number[][] = []
 for (let hy = 0; hy < halfH; hy++) {
@@ -78,12 +98,15 @@ ihdr[9] = 6
 
 for (const { out, theme } of jobs) {
   const { fg, sh } = themes[theme] ?? themes.dark
+  const rainbow = theme === "color"
   const raw: number[] = []
   for (let hy = top; hy <= bottom; hy++) {
     for (let y = 0; y < 8 * scale; y++) {
       raw.push(0)
       for (let cx = left; cx <= right; cx++) {
-        const c = [BG, fg, sh][grid[hy][cx]]
+        const color = rainbow ? palette[letterIndex(cx)]! : fg
+        const shadow = rainbow ? ([color[0], color[1], color[2], 72] as RGBA) : sh
+        const c = [BG, color, shadow][grid[hy][cx]]
         for (let x = 0; x < 8 * scale; x++) raw.push(...c)
       }
     }

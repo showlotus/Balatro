@@ -4,6 +4,7 @@ import { parseSlashHead } from "../../../prompt/parse"
 import { useRoute } from "../../../context/route"
 import { useTheme } from "../../../context/theme"
 import { moneyColor } from "./colors"
+import { formatNumber } from "./formatter"
 import { activeSessionID } from "./session"
 import { balatroStore, cardLabel, parseIndices } from "./store"
 
@@ -30,7 +31,7 @@ export function BalatroStatusBar(props: { sessionID?: string }) {
     if (state.phase !== "blinds") return
     const blind = state.blinds[state.currentBlindIndex]
     if (!blind) return
-    return `Ante ${state.ante}/${state.maxAnte} · ${blind.name} · Target ${blind.target} · /next to choose`
+    return `Ante ${state.ante}/${state.maxAnte} · ${blind.name} · Target ${formatNumber(blind.target)} · /next to choose`
   }
 
   return (
@@ -62,7 +63,7 @@ export function BalatroPromptInfo() {
     if (indices === undefined) return { text: `Usage: /${head.name} 1 2 3`, error: true }
     if (indices.length === 0)
       return {
-        text: "Cards: 1 3 5 or 1-3 · max 5 · Enter opens card selector",
+        text: "Up to 5 cards · Enter opens the card selector",
         error: false,
       }
     const preview = balatroStore.preview(indices, verb)
@@ -73,7 +74,7 @@ export function BalatroPromptInfo() {
     }
     const { name, totalChips, totalMult, gained } = preview.score
     return {
-      text: `Play ${cards} · ${name} · ${totalChips} × ${totalMult} = +${gained}`,
+      text: `Play ${cards} · ${name} · ${formatNumber(totalChips)} × ${formatNumber(totalMult)} = +${formatNumber(gained)}`,
       error: false,
     }
   })
@@ -84,10 +85,10 @@ export function BalatroPromptInfo() {
     switch (state.phase) {
       case "playing":
         return blind
-          ? `${ante} · ${blind.name} · ${state.score}/${state.targetScore} · Hands ${state.handsLeft}/${state.maxHands} · Discards ${state.discardsLeft}/${state.maxDiscards} · $${state.money}`
-          : `${ante} · ${state.score}/${state.targetScore} · $${state.money}`
+          ? `${ante} · ${blind.name} · ${formatNumber(state.score)}/${formatNumber(state.targetScore)} · Hands ${state.handsLeft}/${state.maxHands} · Discards ${state.discardsLeft}/${state.maxDiscards} · $${state.money}`
+          : `${ante} · ${formatNumber(state.score)}/${formatNumber(state.targetScore)} · $${state.money}`
       case "blinds":
-        return blind ? `${ante} · ${blind.name} · Target ${blind.target}` : ante
+        return blind ? `${ante} · ${blind.name} · Target ${formatNumber(blind.target)}` : ante
       case "shop":
         return `${ante} · Shop · $${state.money}`
       case "pack":

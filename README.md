@@ -1,25 +1,35 @@
 <p></p>
 
 <p align="center">
-  <picture>
-    <source srcset="./logo-dark.png" media="(prefers-color-scheme: dark)">
-    <source srcset="./logo-light.png" media="(prefers-color-scheme: light)">
-    <img src="./logo-mid.png" alt="dsterm logo">
-  </picture>
+  <img src="./balatro-logo-color.png" alt="balatro logo">
 </p>
 
-<p align="center"><i>Run <b>DeepSeek Web</b> in the terminal, using the <a href="https://github.com/sst/opencode" target="_blank">opencode</a> TUI.</i></p>
+<p align="center"><i>A Balatro-inspired deckbuilder that lives in your terminal.</i></p>
 
-dsterm is a thin bridge, not an agent: the opencode TUI provides the interface, and a local
-service forwards your messages to your own DeepSeek Web session, then streams the reply back
-(reasoning and web-search sources included). It has **no tool calling**, and cannot run commands
-or edit files on your behalf. Web search, when used, happens on DeepSeek's side; dsterm only
-displays the returned sources.
+`balatro` is a local, chat-style roguelike deckbuilder built on the
+[opencode](https://github.com/sst/opencode) TUI. Runs happen inside normal sessions: the dealer
+posts hand, shop, and settlement tables into the conversation, while the current run, Jokers,
+consumables, and Tags stay visible in the sidebar and status bar.
 
-No API key is required — dsterm talks to the DeepSeek Web chat endpoint using the `userToken`
-from your browser session, not the official API. See [Sign in](#sign-in) for setup.
+Everything runs on your machine. There is no model, API key, or remote service involved.
 
-The TUI is forked from opencode (see [UPSTREAM.md](UPSTREAM.md)); the agent/tool layer is not used.
+This is an early playable build. The run loop, economy, shop, Jokers, consumables, booster packs,
+and save system work; the card pool and some rule interactions are still being filled in.
+
+## Features
+
+- Nine decks and three stakes, with deck and stake effects applied to each run.
+- Small, Big, and Boss blinds, with skip Tags available on Small and Big blinds.
+- Poker hand evaluation with Chip × Mult scoring and animated settlement tables.
+- Jokers and Tarot / Planet / Spectral consumables, including reorder, use, and sell actions.
+- A shop with cards, vouchers, booster packs, rerolls, and pack-opening flows.
+- Per-session saves: one run per session, restored when you return to that session.
+- Global session list, independent of the directory you start from.
+- Theme-aware hand colors on the prompt border and sidebar hand-level dots.
+- Command-only play: game actions are local slash commands and never sent to a model.
+
+> The game is inspired by **Balatro**. This is an unofficial fan project and is not affiliated
+> with Balatro's creators or publishers.
 
 ## Install
 
@@ -31,22 +41,47 @@ npx @showlotus/balatro
 npm install -g @showlotus/balatro
 ```
 
-## Sign in
-
-1. Open [chat.deepseek.com](https://chat.deepseek.com) and sign in.
-2. DevTools → Application → Local Storage → copy the value of `userToken`.
-3. In dsterm, press `ctrl+p` and run **Configure DeepSeek credentials**, then paste the token.
-   - Optional: paste `device_id` from the `POST /api/v0/users/auth_token/check_device` request
-     payload to reduce device risk-control prompts.
-
-You can also set `DSTERM_USER_TOKEN` (and optionally `DSTERM_DEVICE_ID`) before launching dsterm.
-Credentials are stored in `~/.config/dsterm/credentials.json` with `0600` permissions.
-
 ## Usage
 
 ```bash
 balatro
 ```
+
+Press `Enter` on the home screen to start a new run, then pick a deck and a stake. The `/balatro`
+command opens the game menu at any time.
+
+### Commands
+
+| Command | Available | Action |
+| --- | --- | --- |
+| `/balatro` | Any time | Open the game menu: New Game, Continue, Help, Abandon |
+| `/play` | Playing | Open the card selector to play 1–5 cards |
+| `/discard` | Playing | Open the card selector to discard 1–5 cards |
+| `/blinds` | Active run | View the blinds for the current Ante |
+| `/buy` | Shop | Open the item selector |
+| `/reroll` | Shop | Reroll the shop |
+| `/next` | Shop / Blind select | Leave the shop or choose the next blind |
+| `/jokers` | Active run | Reorder or sell Jokers |
+| `/items` | Active run | Use or sell consumables |
+| `/status` | Active run | View deck, stake, Ante, money, remaining cards, and vouchers |
+
+### Controls
+
+- `Enter` confirms the focused item or starts a new game.
+- `Shift+Tab` toggles hand sorting between rank and suit.
+- In the card selector: `←` / `→` move, `Tab` jumps to the next card, `Space` toggles a card,
+  `Enter` confirms the primary action, `Ctrl+Enter` performs the alternate action, and `Esc`
+  cancels. The footer always shows the exact keys for the current mode.
+- Dialogs use arrow keys to move, `Enter` to confirm, and `Esc` to close.
+
+## Saves and data
+
+Each session stores one run locally. Leaving and reopening the session restores the hand, shop,
+Jokers, consumables, Tags, and conversation history. Sessions are global rather than scoped to the
+current directory.
+
+Configuration lives under `~/.config/balatro`; local session state lives under the standard
+`~/.local/state/balatro` directory.
 
 ## Platform support
 
@@ -69,16 +104,26 @@ Installing on an unsupported platform fails with a clear
 Requires [Bun](https://bun.sh).
 
 ```bash
-bun install    # install workspace dependencies
-bun run dev    # run the service in dev mode
+bun install
+
+# run the terminal app from source
+cd packages/cli
+bun run src/balatro.ts
 ```
 
 Build, pack and publish live in `packages/cli/script/`:
 
 ```bash
-bun script/build.ts     # compile the balatro binary
-bun script/pack.ts      # assemble npm tarballs into dist/npm
-bun script/publish.ts   # build + pack + publish to npm
+cd packages/cli
+
+# compile a standalone binary for the current platform
+bun run script/build.ts --single --skip-install
+
+# assemble npm tarballs into dist/npm
+bun run script/pack.ts
+
+# build + pack + publish to npm
+bun run script/publish.ts
 ```
 
 Releases are published by GitHub Actions when a `v*` tag is pushed (the tag must match the version
@@ -87,6 +132,9 @@ in the root `package.json`). To publish an alpha build locally:
 ```bash
 bun run publish:alpha
 ```
+
+The TUI is forked from opencode. The original Balatro interaction design notes live in
+[BALATRO.md](BALATRO.md).
 
 ## License
 

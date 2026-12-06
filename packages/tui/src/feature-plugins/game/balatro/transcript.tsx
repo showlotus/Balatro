@@ -1,11 +1,12 @@
 import { TextAttributes, type BorderSides, type MarkdownOptions, type RGBA } from "@opentui/core"
 import { useRenderer } from "@opentui/solid"
-import { For, Show } from "solid-js"
+import { For, Show, createMemo } from "solid-js"
 import { useNewDesigns } from "../../../config"
 import { useLocal } from "../../../context/local"
 import { useTheme, useThemes } from "../../../context/theme"
 import { EmptyBorder, SplitBorder } from "../../../ui/border"
 import { GAME_COLORS_FILTER, colorizeText, createGameHook, gameColors, moneyColor } from "./colors"
+import { formatHandMessage, formatShopMessage } from "./formatter"
 import { renderGameTable } from "./game-table"
 import { activeSessionID } from "./session"
 import { balatroStore } from "./store"
@@ -55,11 +56,25 @@ export function BalatroTranscript(props: { sessionID: string }) {
   const colors = () => gameColors(theme, newDesigns())
   const hook = createGameHook(colors)
   const table: MarkdownOptions["renderBlock"] = (block) => renderGameTable(block, renderer, theme, colors)
+  const latestHandID = createMemo(() => {
+    for (let index = state.messages.length - 1; index >= 0; index--) {
+      const message = state.messages[index]
+      if (message?.kind === "hand") return message.id
+    }
+    return undefined
+  })
+  const latestShopID = createMemo(() => {
+    for (let index = state.messages.length - 1; index >= 0; index--) {
+      const message = state.messages[index]
+      if (message?.kind === "shop") return message.id
+    }
+    return undefined
+  })
 
   const frame = (message: GameMessage): Frame | undefined => {
     switch (message.kind) {
       case "shop":
-        return { color: moneyColor(theme), border: ["top", "bottom"], header: "SHOP" }
+        return { color: moneyColor(theme), border: ["top", "bottom"], header: "Shop" }
       case "defeat":
         return { color: moneyColor(theme), border: ["top", "bottom"], chars: DOUBLE_RULE, title: true }
       case "victory":
@@ -91,8 +106,28 @@ export function BalatroTranscript(props: { sessionID: string }) {
             const framed = () => style() !== undefined
             const accent = () => style()?.color
             const user = msg.role === "user"
-            const content = () =>
-              msg.kind === "shop" ? msg.markdown.replace(/^\*\*Shop\*\* · /, "") : msg.markdown
+            const content = () => {
+              if (msg.kind === "shop") {
+                const selection = state.cardSelect
+                if (selection?.mode === "buy" && msg.id === latestShopID()) {
+                  return formatShopMessage(state, {
+                    cursor: selection.cursor,
+                    selectedIds: new Set(selection.selectedIds),
+                  })
+                }
+                return msg.markdown.replace(/^\*\*Shop\*\* · /, "")
+              }
+              if (msg.kind === "hand" && msg.id === latestHandID()) {
+                const selection = state.cardSelect
+                if (selection && selection.mode !== "buy") {
+                  return formatHandMessage(state, state.hand, {
+                    cursor: selection.cursor,
+                    selectedIds: new Set(selection.selectedIds),
+                  })
+                }
+              }
+              return msg.markdown
+            }
             return (
               <box
                 flexShrink={0}

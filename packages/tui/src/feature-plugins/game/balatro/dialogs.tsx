@@ -2,11 +2,11 @@ import { TextAttributes } from "@opentui/core"
 import { createMemo, createSignal } from "solid-js"
 import { useTerminalDimensions } from "@opentui/solid"
 import type { Plugin } from "@opencode/plugin/tui"
-import { Keymap } from "../../../context/keymap"
 import { useTheme } from "../../../context/theme"
 import { DialogSelect, type DialogSelectOption } from "../../../ui/dialog-select"
 import { DECKS, STAKES } from "./mock-data"
 import { moneyColor } from "./colors"
+import { formatNumber } from "./formatter"
 import { balatroStore, cardLabel } from "./store"
 
 function wrapLine(text: string, maxWidth: number): string[] {
@@ -64,10 +64,12 @@ export function createBalatroDialogs(context: Plugin.Context) {
 
   function openDeckSelect() {
     context.ui.dialog.show(() => <DeckDialog />)
+    context.ui.dialog.set({ size: "large" })
   }
 
   function openStakeSelect(deckId: string) {
     context.ui.dialog.show(() => <StakeDialog deckId={deckId} />)
+    context.ui.dialog.set({ size: "large" })
   }
 
   function openBlinds() {
@@ -137,24 +139,45 @@ export function createBalatroDialogs(context: Plugin.Context) {
       return list
     })
 
-    return <DialogSelect title="balatro" options={options()} renderFilter={false} />
+    return (
+      <DialogSelect
+        title="balatro"
+        options={options()}
+        renderFilter={false}
+        footerHints={[
+          { title: "Close", label: "esc", side: "left", group: "secondary" },
+          { title: "Select", label: "enter", side: "right", group: "primary" },
+        ]}
+      />
+    )
   }
 
   function DeckDialog() {
-    const detailWidth = useDetailWidth("medium")
-    const options = createMemo<DialogSelectOption<string>[]>(() =>
-      DECKS.map((deck) => ({
+    const detailWidth = useDetailWidth("large")
+    const options = createMemo<DialogSelectOption<string>[]>(() => {
+      const width = detailWidth()
+      return DECKS.map((deck, index) => ({
         title: deck.name,
         value: deck.id,
-        details: wrapDetails([deck.description], detailWidth()),
+        details: [...wrapDetails([deck.description], width), ...(index < DECKS.length - 1 ? [""] : [])],
         onSelect: () => openStakeSelect(deck.id),
-      })),
+      }))
+    })
+    return (
+      <DialogSelect
+        title="Select Deck"
+        options={options()}
+        renderFilter={false}
+        footerHints={[
+          { title: "Close", label: "esc", side: "left", group: "secondary" },
+          { title: "Select", label: "enter", side: "right", group: "primary" },
+        ]}
+      />
     )
-    return <DialogSelect title="Select Deck" options={options()} renderFilter={false} />
   }
 
   function StakeDialog(props: { deckId: string }) {
-    const detailWidth = useDetailWidth("medium")
+    const detailWidth = useDetailWidth("large")
     const options = createMemo<DialogSelectOption<string>[]>(() =>
       STAKES.map((stake) => ({
         title: stake.name,
@@ -166,7 +189,17 @@ export function createBalatroDialogs(context: Plugin.Context) {
         },
       })),
     )
-    return <DialogSelect title="Select Stake" options={options()} renderFilter={false} />
+    return (
+      <DialogSelect
+        title="Select Stake"
+        options={options()}
+        renderFilter={false}
+        footerHints={[
+          { title: "Close", label: "esc", side: "left", group: "secondary" },
+          { title: "Select", label: "enter", side: "right", group: "primary" },
+        ]}
+      />
+    )
   }
 
   function BlindsDialog() {
@@ -195,7 +228,7 @@ export function createBalatroDialogs(context: Plugin.Context) {
           title: "Select",
           value: `select-${idx}`,
           category,
-          footer: `Target ${blind.target} · $${blind.reward}`,
+          footer: `Target ${formatNumber(blind.target)} · $${blind.reward}`,
           footerColor: moneyColor(theme),
           details: selectDetails,
           disabled: !selectable,
@@ -228,6 +261,10 @@ export function createBalatroDialogs(context: Plugin.Context) {
         options={options()}
         renderFilter={false}
         showDisabled
+        footerHints={[
+          { title: "Close", label: "esc", side: "left", group: "secondary" },
+          { title: "Select", label: "enter", side: "right", group: "primary" },
+        ]}
       />
     )
   }
@@ -237,14 +274,27 @@ export function createBalatroDialogs(context: Plugin.Context) {
     const [selectedTargets, setSelectedTargets] = createSignal<string[]>([])
     const detailWidth = useDetailWidth("large")
 
-    Keymap.createLayer(() => ({
-      mode: "dialog",
-      priority: 100,
-      commands: [{ bind: "escape", title: "Pack locked", group: "balatro", run: () => {} }],
-    }))
-
     const pack = () => state.activePack
     const pending = () => pack()?.pendingOption
+
+    function toggleTarget(id: string) {
+      const pend = pending()
+      if (!pend) return
+      const exists = selectedTargets().includes(id)
+      if (exists) {
+        setSelectedTargets((prev) => prev.filter((item) => item !== id))
+      } else if (selectedTargets().length < (pend.targetCount ?? 1)) {
+        setSelectedTargets((prev) => [...prev, id])
+      }
+    }
+
+    function confirmTarget() {
+      const pend = pending()
+      if (!pend || selectedTargets().length === 0) return
+      const res = balatroStore.pickPackOption(pend.id, selectedTargets())
+      setSelectedTargets([])
+      if (res.done) context.ui.dialog.clear()
+    }
 
     const title = createMemo(() => {
       const p = pack()
@@ -269,14 +319,7 @@ export function createBalatroDialogs(context: Plugin.Context) {
             title: `${picked ? "●" : "○"} ${i + 1}. ${cardLabel(card)}`,
             value: card.id,
             description: card.effects.length > 0 ? card.effects.join(" · ") : `+${card.chips} Chips`,
-            onSelect: () => {
-              const exists = selectedTargets().includes(card.id)
-              if (exists) {
-                setSelectedTargets((prev) => prev.filter((id) => id !== card.id))
-              } else if (selectedTargets().length < (pend.targetCount ?? 1)) {
-                setSelectedTargets((prev) => [...prev, card.id])
-              }
-            },
+            onSelect: confirmTarget,
           }
         })
       }
@@ -298,35 +341,27 @@ export function createBalatroDialogs(context: Plugin.Context) {
         title={title()}
         options={options()}
         renderFilter={false}
+        onCancel={() => {
+          balatroStore.skipPack()
+          context.ui.dialog.clear()
+        }}
+        footerHints={[
+          { title: "Skip Pack", label: "esc", side: "left", group: "secondary" },
+          { title: pending() ? "Confirm" : "Select", label: "enter", side: "right", group: "primary" },
+        ]}
         actions={
           pending()
             ? [
                 {
-                  command: "dialog.balatro.pack.confirm",
-                  bind: "c",
-                  title: "Confirm Target",
-                  selection: "none",
-                  onTrigger: () => {
-                    const pend = pending()
-                    if (!pend || selectedTargets().length === 0) return
-                    const res = balatroStore.pickPackOption(pend.id, selectedTargets())
-                    setSelectedTargets([])
-                    if (res.done) context.ui.dialog.clear()
-                  },
+                  command: "dialog.balatro.pack.toggle",
+                  bind: "space",
+                  title: "Toggle Target",
+                  side: "left",
+                  group: "secondary",
+                  onTrigger: (option) => toggleTarget(option.value),
                 },
               ]
-            : [
-                {
-                  command: "dialog.balatro.pack.skip",
-                  bind: "s",
-                  title: "Skip Pack",
-                  selection: "none",
-                  onTrigger: () => {
-                    balatroStore.skipPack()
-                    context.ui.dialog.clear()
-                  },
-                },
-              ]
+            : undefined
         }
       />
     )
@@ -379,6 +414,7 @@ export function createBalatroDialogs(context: Plugin.Context) {
         options={options()}
         renderFilter={false}
         onMove={() => setConfirmSellId(undefined)}
+        footerHints={[{ title: "Close", label: "esc", side: "left", group: "secondary" }]}
         actions={[
           {
             command: "dialog.balatro.jokers.move-left",
@@ -454,6 +490,10 @@ export function createBalatroDialogs(context: Plugin.Context) {
         options={options()}
         renderFilter={false}
         onMove={() => setConfirmSellId(undefined)}
+        footerHints={[
+          { title: "Close", label: "esc", side: "left", group: "secondary" },
+          { title: "Use", label: "enter", side: "right", group: "primary" },
+        ]}
         actions={[
           {
             command: "dialog.balatro.consumables.sell",
@@ -474,12 +514,19 @@ export function createBalatroDialogs(context: Plugin.Context) {
     const options: DialogSelectOption<string>[] = [
       { title: "Deck & Stake", value: "deck", footer: `${deck} · ${stake}` },
       { title: "Progress", value: "progress", footer: `Ante ${state.ante}/${state.maxAnte} · Round ${state.round}` },
-      { title: "Score", value: "score", footer: `${state.score} / ${state.targetScore}` },
+      { title: "Score", value: "score", footer: `${formatNumber(state.score)} / ${formatNumber(state.targetScore)}` },
       { title: "Money", value: "money", footer: `$${state.money}`, footerColor: moneyColor(theme) },
       { title: "Hands / Discards", value: "hd", footer: `${state.handsLeft}/${state.maxHands} hands · ${state.discardsLeft}/${state.maxDiscards} discards` },
       { title: "Deck Remaining", value: "rem", footer: `${state.deckRemaining.length} cards` },
     ]
-    return <DialogSelect title="Run Status" options={options} renderFilter={false} />
+    return (
+      <DialogSelect
+        title="Run Status"
+        options={options}
+        renderFilter={false}
+        footerHints={[{ title: "Close", label: "esc", side: "left", group: "secondary" }]}
+      />
+    )
   }
 
   return {

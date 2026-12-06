@@ -77,7 +77,7 @@ import { BalatroCardSelectPanel } from "../../feature-plugins/game/balatro/card-
 import { activeSessionID } from "../../feature-plugins/game/balatro/session"
 import { balatroStore } from "../../feature-plugins/game/balatro/store"
 import { handColor } from "../../feature-plugins/game/balatro/colors"
-import { promptPlayHand } from "../../feature-plugins/game/balatro/input"
+import { isPlayCommand, promptPlayHand } from "../../feature-plugins/game/balatro/input"
 import { openBalatroPack } from "../../feature-plugins/game"
 import { busyCounts, busyTab } from "./composer/tabs"
 import { filetype } from "../../util/filetype"
@@ -419,8 +419,12 @@ export function Session(props: {
     seeded = true
     r.set(route.prompt)
   }
+  const playInput = createMemo(() => {
+    if (activeSessionID() !== route.sessionID || balatroStore.state.phase !== "playing") return false
+    return isPlayCommand(prompt()?.current.text ?? "")
+  })
   const railHand = createMemo(() => {
-    if (activeSessionID() !== route.sessionID || balatroStore.state.phase !== "playing") return
+    if (!playInput()) return
     return promptPlayHand(prompt()?.current.text ?? "", balatroStore.state.hand.length)
   })
 
@@ -1834,8 +1838,9 @@ export function Session(props: {
                     ref={bind}
                     muted={props.promptMuted}
                     rail={() => {
+                      if (!playInput()) return
                       const hand = railHand()
-                      return hand ? handColor(theme, hand, newDesigns()) : undefined
+                      return hand ? handColor(theme, hand, newDesigns()) : theme.border.base
                     }}
                     disabled={activeSessionID() !== route.sessionID || balatroStore.state.animating}
                     onSubmit={() => {

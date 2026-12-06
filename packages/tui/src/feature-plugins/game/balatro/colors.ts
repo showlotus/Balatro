@@ -8,11 +8,15 @@ export interface GameColors {
   mult: RGBA
   xmult: RGBA
   money: RGBA
+  score: RGBA
+  gain: RGBA
+  target: RGBA
 }
 
-export const GAME_COLORS_FILTER = ["♠", "♥", "♦", "♣", "Chips", "Mult", "$"]
+export const GAME_COLORS_FILTER = ["♠", "♥", "♦", "♣", "Chips", "Mult", "$", "Score:", "Target:"]
 
-const TOKEN = /((?:[0-9JQKA]+)?[♠♥♦♣]|\+\d+ Chips|Chips \d+|\+\d+ Mult|Mult \d+|X\d+(?:\.\d+)? Mult|[+-]?\$[\d,]+)/g
+const TOKEN =
+  /((?:[0-9JQKA]+)?[♠♥♦♣]|\+\d[\d,]* Chips|Chips \d[\d,]*|\+\d[\d,]* Mult|Mult \d[\d,]*|X\d[\d,]*(?:\.\d+)? Mult|[+-]?\$[\d,]+|= \+[\d,]+(?:\.\d+)?[KMBTQ]?|Score: [\d,]+(?:\.\d+)?[KMBTQ]?|\/ [\d,]+(?:\.\d+)?[KMBTQ]?|Target: [\d,]+(?:\.\d+)?[KMBTQ]?)/g
 const SUIT = /[♠♥♦♣]/
 const RED_SUITS = new Set(["♥", "♦"])
 
@@ -28,6 +32,9 @@ export function gameColors(theme: ComponentTheme, newDesigns: boolean): GameColo
     mult: red,
     xmult: theme.text.feedback.warning.base,
     money: moneyColor(theme),
+    score: theme.text.base,
+    gain: theme.text.feedback.success.base,
+    target: theme.text.muted,
   }
 }
 
@@ -49,7 +56,7 @@ export function handColor(theme: ComponentTheme, name: string | undefined, newDe
     Boolean(left && right && left.r === right.r && left.g === right.g && left.b === right.b && left.a === right.a)
   switch (name) {
     case "High Card":
-      return theme.text.muted
+      return theme.text.base
     case "Pair":
       return hue("green", step) ?? categorical(2, step) ?? theme.text.feedback.success.base
     case "Two Pair":
@@ -79,6 +86,9 @@ export function handColor(theme: ComponentTheme, name: string | undefined, newDe
 function tokenColor(token: string, colors: GameColors): RGBA {
   const suit = token.match(SUIT)?.[0]
   if (suit) return RED_SUITS.has(suit) ? colors.red : colors.black
+  if (token.startsWith("= +")) return colors.gain
+  if (token.startsWith("Score:")) return colors.score
+  if (token.startsWith("Target:") || token.startsWith("/ ")) return colors.target
   if (/^[+-]?\$/.test(token)) return colors.money
   if (token.includes("Chips")) return colors.chips
   if (token.startsWith("X")) return colors.xmult
@@ -96,13 +106,17 @@ export function colorizeSpans(spans: MarkdownInlineSpan[], colors: GameColors): 
   return spans.flatMap((span) => split(span.text, colors).map((part) => ({ ...span, ...part })))
 }
 
-export function colorizeText(text: string, colors: GameColors): StyledText {
-  const chunks: TextChunk[] = split(text, colors).map((part) => ({ __isChunk: true, ...part }))
+export function colorizeText(text: string, colors: GameColors, fallback?: RGBA): StyledText {
+  const chunks: TextChunk[] = split(text, colors).map((part) => ({
+    __isChunk: true,
+    ...part,
+    fg: part.fg ?? fallback,
+  }))
   return new StyledText(chunks)
 }
 
-export function solidText(text: string, fg: RGBA): StyledText {
-  return new StyledText([{ __isChunk: true, text, fg }])
+export function solidText(text: string, fg: RGBA, attributes?: number): StyledText {
+  return new StyledText([{ __isChunk: true, text, fg, attributes }])
 }
 
 export function createGameHook(colors: () => GameColors): MarkdownInlineHook {

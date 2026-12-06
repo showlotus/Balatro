@@ -51,6 +51,11 @@ export function renderGameTable(block: MarkdownBlock, ctx: RenderContext, theme:
 
   const table = new BoxRenderable(ctx, { flexDirection: "column", width: "100%", flexShrink: 0 })
   rows.forEach((cells, r) => {
+    const body = r > 0
+    const indexed = header[0] === "#" || header[0] === "Step"
+    const marker = body && header[0] === "#" ? cells[0] : undefined
+    const current = marker === "▶"
+    const selected = marker === "●"
     const row = new BoxRenderable(ctx, { flexDirection: "row", width: "100%" })
     cells.forEach((text, c) => {
       const last = c === header.length - 1
@@ -72,12 +77,26 @@ export function renderGameTable(block: MarkdownBlock, ctx: RenderContext, theme:
         flexGrow: wide ? 1 : 0,
         flexShrink: wide ? 1 : 0,
       })
-      const body = r > 0
+      const indexColor =
+        c === 0 && body && indexed
+          ? current
+            ? theme.text.base
+            : selected
+              ? theme.text.action.primary.selected
+              : theme.text.muted
+          : undefined
       const role = ROLES[header[c] ?? ""]
       const solid = body && role && text !== BLANK ? palette[role] : undefined
+      const cursorColor = current ? theme.text.action.primary.selected : undefined
       cell.add(
         new TextRenderable(ctx, {
-          content: solid ? solidText(text, solid) : body ? colorizeText(text, palette) : text,
+          content: indexColor
+            ? solidText(text, indexColor)
+            : solid
+              ? solidText(text, solid)
+              : body
+                ? colorizeText(text, palette, cursorColor)
+                : text,
           width: "100%",
           wrapMode: wide ? "word" : "none",
           textAlign: wide ? "left" : "center",
