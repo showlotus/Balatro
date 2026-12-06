@@ -1,4 +1,5 @@
-# 0.1.0-alpha.1 (2026-12-06)
+
+# [0.1.0-alpha.1](https://github.com/showlotus/Balatro/compare/cc17685ba244c575ed78e2e4d1eaf477157fb00b...v0.1.0-alpha.1) (2026-12-06)
 
 
 ### Features
