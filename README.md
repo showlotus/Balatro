@@ -1,7 +1,7 @@
 <p></p>
 
 <p align="center">
-  <img src="./balatro-logo-color.png" alt="balatro logo">
+  <img src="./logo-color.png" alt="balatro logo">
 </p>
 
 <p align="center"><i>A Balatro-inspired deckbuilder that lives in your terminal.</i></p>
