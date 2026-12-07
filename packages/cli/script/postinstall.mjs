@@ -164,6 +164,7 @@ function verifyBinary() {
   return (
     childProcess.spawnSync(targetBinary, ["--version"], {
       stdio: "ignore",
+      timeout: 10_000,
       windowsHide: true,
     }).status === 0
   )

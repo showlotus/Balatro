@@ -6,6 +6,11 @@ import { Context, Effect, FileSystem } from "effect"
 import { Config } from "./config"
 import { OPENCODE_CHANNEL, OPENCODE_HIGHLIGHTS, OPENCODE_VERSION } from "./version"
 
+if (process.argv.includes("--version") || process.argv.includes("-v")) {
+  process.stdout.write(`balatro v${OPENCODE_VERSION}\n`)
+  process.exit(0)
+}
+
 function argument(name: string) {
   const index = process.argv.indexOf(name)
   return index === -1 ? undefined : process.argv[index + 1]
