@@ -62,7 +62,7 @@ export function formatHandMessage(
   })
   lines.push("")
   lines.push(
-    `Hand: ${hand.length}/${state.handSize} · Hands: ${state.handsLeft}/${state.maxHands} · Discards: ${state.discardsLeft}/${state.maxDiscards} · **Score: ${formatNumber(state.score)}** / ${formatNumber(state.targetScore)} · Money: **$${state.money}**`,
+    `Hand: ${hand.length}/${state.handSize} · Hands: ${state.handsLeft}/${state.maxHands} · Discards: ${state.discardsLeft}/${state.maxDiscards} · **Score: ${formatNumber(state.score)}**/${formatNumber(state.targetScore)} · Money: **$${state.money}**`,
   )
   return lines.join("\n")
 }
@@ -104,7 +104,7 @@ export function formatPlayResult(input: {
   }
   lines.push(
     "",
-    `**Chips ${formatNumber(input.totalChips)} × Mult ${formatNumber(input.totalMult)} = +${formatNumber(input.gained)}** → **Score: ${formatNumber(input.score)}** / ${formatNumber(input.target)}`,
+    `**Chips ${formatNumber(input.totalChips)} × Mult ${formatNumber(input.totalMult)} = +${formatNumber(input.gained)}** → **Score: ${formatNumber(input.score)}**/${formatNumber(input.target)}`,
   )
   return lines.join("\n")
 }
@@ -201,7 +201,7 @@ export function formatRunEnd(
     title: victory ? `VICTORY! Ante ${state.maxAnte} Cleared` : "GAME OVER",
     body: [
       `- Ante Reached: **${state.ante}/${state.maxAnte}** (Round ${state.round})`,
-      `- Final Score: **${formatNumber(state.score)}** / ${formatNumber(state.targetScore)}`,
+      `- Final Score: **${formatNumber(state.score)}**/${formatNumber(state.targetScore)}`,
       `- Money: **$${state.money}**`,
       "",
       "Run `/balatro` to start a new run.",

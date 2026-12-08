@@ -13,35 +13,37 @@ export interface GameColors {
   money: RGBA
   score: RGBA
   target: RGBA
+  slash: RGBA
   gain: RGBA
   hint: RGBA
 }
 
+/**
+ * When the inline hook runs: only blocks whose source contains one of these.
+ * The markdown engine caps the filter at 16 entries (a limit the bindings do
+ * not surface), so the list stays coarse and leans on short shared prefixes.
+ */
 export const GAME_COLORS_FILTER = [
   "♠",
   "♥",
   "♦",
   "♣",
+  "✦",
+  "◆",
+  "◉",
+  "▽",
   "Chips",
   "Mult",
   "$",
-  "Score:",
-  "Target:",
-  "/ ",
-  "Sort:",
-  "Shift+Tab",
+  ":",
+  "/",
   "Hand",
-  "Hands",
   "Discards",
   "Ante",
-  "◆",
-  "✦",
-  "◉",
-  "▽",
 ]
 
 const TOKEN =
-  /([◆✦◉▽] [A-Za-z0-9 .$+×]+|(?:[0-9JQKA]+)?[♠♥♦♣]|\+\d[\d,]* Chips|Chips \d[\d,]*|\+\d[\d,]* Mult|Mult \d[\d,]*|X\d[\d,]*(?:\.\d+)? Mult|[+-]?\$[\d,]+|= \+[\d,]+(?:\.\d+)?[KMBTQ]?|Score: [\d,]+(?:\.\d+)?[KMBTQ]?|\/ [\d,]+(?:\.\d+)?[KMBTQ]?|Target: [\d,]+(?:\.\d+)?[KMBTQ]?|Ante \d+\/\d+|Hands: \d+\/\d+|Discards: \d+\/\d+|Hand: \d+\/\d+|Sort: (?:Rank|Suit)|Shift\+Tab)/g
+  /([◆✦◉▽] [A-Za-z0-9 .$+×]+|(?:[0-9JQKA]+)?[♠♥♦♣]|\+\d[\d,]* Chips|Chips \d[\d,]*|\+\d[\d,]* Mult|Mult \d[\d,]*|X\d[\d,]*(?:\.\d+)? Mult|[+-]?\$[\d,]+|= \+[\d,]+(?:\.\d+)?[KMBTQ]?|Score: [\d,]+(?:\.\d+)?[KMBTQ]?|\/[\d,]+(?:\.\d+)?[KMBTQ]?|Target: [\d,]+(?:\.\d+)?[KMBTQ]?|Ante \d+\/\d+|Hands: \d+\/\d+|Discards: \d+\/\d+|Hand: \d+\/\d+|Sort: (?:Rank|Suit)|Shift\+Tab)/g
 const SUIT = /[♠♥♦♣]/
 const RED_SUITS = new Set(["♥", "♦"])
 
@@ -62,6 +64,7 @@ export function gameColors(theme: ComponentTheme, newDesigns: boolean): GameColo
     money: moneyColor(theme),
     score: theme.text.base,
     target: red,
+    slash: theme.text.muted,
     gain: theme.text.feedback.success.base,
     hint: info,
   }
@@ -126,7 +129,7 @@ function tokenColor(token: string, colors: GameColors): RGBA {
   if (token.startsWith("= +")) return colors.gain
   if (token === "Shift+Tab") return colors.hint
   if (token.startsWith("Score:")) return colors.score
-  if (token.startsWith("Target:") || token.startsWith("Discards") || token.startsWith("/ ")) return colors.target
+      if (token.startsWith("Target:") || token.startsWith("Discards")) return colors.target
   if (token.startsWith("Hands")) return colors.chips
   if (token.startsWith("Ante") || token.startsWith("Hand:") || token.startsWith("Sort:")) return colors.money
   if (/^[+-]?\$/.test(token)) return colors.money
@@ -139,15 +142,50 @@ function tokenColor(token: string, colors: GameColors): RGBA {
   return colors.mult
 }
 
-function split(text: string, colors: GameColors): { text: string; fg?: RGBA }[] {
-  return text
+const SCALES: Record<string, number> = { K: 1e3, M: 1e6, B: 1e9, T: 1e12 }
+
+function parseAmount(token: string): number | undefined {
+  const match = /^([\d,]+(?:\.\d+)?)([KMBT]?)$/.exec(token)
+  if (!match) return undefined
+  return Number.parseFloat(match[1].replace(/,/g, "")) * (SCALES[match[2]] ?? 1)
+}
+
+function reachedTarget(scoreToken: string, lookahead: string): boolean {
+  const match = /^[\s*]*\/([\d,]+(?:\.\d+)?[KMBT]?)/.exec(lookahead)
+  if (!match) return false
+  const score = parseAmount(scoreToken.slice("Score: ".length))
+  const target = parseAmount(match[1]!)
+  return score !== undefined && target !== undefined && score >= target
+}
+
+function split(text: string, colors: GameColors, lookahead = ""): { text: string; fg?: RGBA }[] {
+  const raw = text
     .split(TOKEN)
-    .map((part, index) => ({ text: part, fg: index % 2 === 1 ? tokenColor(part, colors) : undefined }))
+    .map((part, index) => ({ text: part, token: index % 2 === 1 }))
     .filter((part) => part.text.length > 0)
+  return raw.flatMap((part, index) => {
+    if (!part.token) return [{ text: part.text }]
+    if (part.text.startsWith("/")) {
+      return [
+        { text: "/", fg: colors.slash },
+        { text: part.text.slice(1), fg: colors.target },
+      ]
+    }
+    const rest = raw.slice(index + 1)
+    const ahead = (rest.length > 0 ? rest.map((p) => p.text).join("") + lookahead : lookahead) as string
+    const fg =
+      part.text.startsWith("Score: ") && reachedTarget(part.text, ahead)
+        ? colors.gain
+        : tokenColor(part.text, colors)
+    return [{ text: part.text, fg }]
+  })
 }
 
 export function colorizeSpans(spans: MarkdownInlineSpan[], colors: GameColors): MarkdownInlineSpan[] {
-  return spans.flatMap((span) => split(span.text, colors).map((part) => ({ ...span, ...part })))
+  return spans.flatMap((span, spanIndex) => {
+    const ahead = spans.slice(spanIndex + 1).map((next) => next.text).join("")
+    return split(span.text, colors, ahead).map((part) => ({ ...span, ...part }))
+  })
 }
 
 export function colorizeText(text: string, colors: GameColors, fallback?: RGBA): StyledText {

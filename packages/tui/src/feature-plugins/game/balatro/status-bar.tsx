@@ -90,8 +90,8 @@ export function BalatroPromptInfo() {
     switch (state.phase) {
       case "playing":
         return blind
-          ? `${ante} · ${blind.name} · ${formatNumber(state.score)}/${formatNumber(state.targetScore)} · Hands ${state.handsLeft}/${state.maxHands} · Discards ${state.discardsLeft}/${state.maxDiscards} · $${state.money}`
-          : `${ante} · ${formatNumber(state.score)}/${formatNumber(state.targetScore)} · $${state.money}`
+          ? `${ante} · ${blind.name} · Hands ${state.handsLeft}/${state.maxHands} · Discards ${state.discardsLeft}/${state.maxDiscards} · ${formatNumber(state.score)}/${formatNumber(state.targetScore)} · $${state.money}`
+          : `${ante} · Hands ${state.handsLeft}/${state.maxHands} · Discards ${state.discardsLeft}/${state.maxDiscards} · ${formatNumber(state.score)}/${formatNumber(state.targetScore)} · $${state.money}`
       case "blinds":
         return blind ? `${ante} · ${blind.name} · Target ${formatNumber(blind.target)}` : ante
       case "shop":
@@ -123,6 +123,7 @@ export function BalatroPromptInfo() {
   const gold = (text: string) => <span style={{ fg: colors().money }}>{text}</span>
   const target = (text: string) => <span style={{ fg: colors().target }}>{text}</span>
   const blue = (text: string) => <span style={{ fg: colors().chips }}>{text}</span>
+  const slash = (text: string) => <span style={{ fg: colors().slash }}>{text}</span>
 
   const withStats = (text: string) =>
     text.split(" · ").map((part, index) => {
@@ -131,7 +132,13 @@ export function BalatroPromptInfo() {
       if (part.startsWith("Hands ")) return [separator, blue(part)]
       if (part.startsWith("Discards ") || part.startsWith("Target ")) return [separator, target(part)]
       const ratio = part.match(/^([\d,.]+[KMBT]?)(\/.+)$/)
-      if (ratio) return [separator, <span style={{ fg: colors().score }}>{ratio[1]}</span>, target(ratio[2])]
+      if (ratio)
+        return [
+          separator,
+          <span style={{ fg: colors().score }}>{ratio[1]}</span>,
+          slash("/"),
+          target(ratio[2].slice(1)),
+        ]
       if (part.startsWith("$")) return [separator, gold(part)]
       return [separator, part]
     })
