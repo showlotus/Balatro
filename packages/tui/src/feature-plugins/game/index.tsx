@@ -166,6 +166,7 @@ export default Plugin.define({
       render: (props) => <BalatroStatusBar sessionID={props.sessionID} />,
     })
 
+    // The play/discard preview line under the composer, shown only inside a run.
     context.ui.slot({
       append: "prompt.metadata",
       render: () => <BalatroPromptInfo />,

@@ -1,4 +1,4 @@
-import { createMemo, createSignal, onMount, Show } from "solid-js"
+import { createMemo, createSignal, onCleanup, onMount, Show } from "solid-js"
 import { useNewDesigns } from "../../../config"
 import { usePromptRef } from "../../../context/prompt"
 import { parseSlashHead } from "../../../prompt/parse"
@@ -14,10 +14,68 @@ const SELECTION_COMMANDS: Record<string, "play" | "discard"> = {
   discard: "discard",
 }
 
+/**
+ * One-line tips on Home, mirroring the in-game tutorials the original shows.
+ * They cycle in a fixed order alongside the four suits.
+ */
+const HOME_TIPS = [
+  "Poker hands score Chips × Mult",
+  "Beat each Blind before your Hands run out",
+  "Skipping a Blind grants a Tag",
+  "Jokers trigger left to right",
+  "Beat the Boss to raise the Ante",
+  "Steel cards multiply Mult while held",
+  "Glass cards score X2 Mult but may shatter",
+  "$1 Interest per $5 held",
+  "Vouchers restock after a Boss Blind",
+  "Every shop holds two Booster Packs",
+]
+
+const TIP_INTERVAL = 5000
+const TYPE_INTERVAL = 28
+const SUITS = ["♠", "♥", "♣", "♦"] as const
+
+/**
+ * Types the current tip out one character at a time, then holds the finished
+ * line for the rest of the cycle. The timer only runs while Home is on screen.
+ */
+function useHomeTips(active: () => boolean) {
+  const [index, setIndex] = createSignal(0)
+  const [typed, setTyped] = createSignal(0)
+  const tip = createMemo(() => HOME_TIPS[index() % HOME_TIPS.length]!)
+  // The suit advances in step with the tip, so both cycle in a fixed order.
+  const suit = createMemo(() => SUITS[index() % SUITS.length]!)
+  const shown = createMemo(() => tip().slice(0, typed()))
+
+  onMount(() => {
+    const typing = setInterval(() => {
+      if (!active()) return
+      // Hold the finished line once every character is out.
+      if (typed() >= tip().length) return
+      setTyped((current) => current + 1)
+    }, TYPE_INTERVAL)
+    const rotating = setInterval(() => {
+      if (!active()) return
+      setIndex((current) => current + 1)
+      setTyped(0)
+    }, TIP_INTERVAL)
+    onCleanup(() => {
+      clearInterval(typing)
+      clearInterval(rotating)
+    })
+  })
+
+  return { tip: shown, suit }
+}
+
 export function BalatroStatusBar(props: { sessionID?: string }) {
   const theme = useTheme()
+  const route = useRoute()
   const state = balatroStore.state
-
+  const newDesigns = useNewDesigns()
+  const { tip: homeTip, suit: homeSuit } = useHomeTips(() => route.data.type === "home")
+  const homeColors = () => gameColors(theme, newDesigns())
+  const suitColor = () => (homeSuit() === "♥" || homeSuit() === "♦" ? homeColors().red : homeColors().black)
   const summary = () => {
     const jokerNames =
       state.jokers.length > 0
@@ -38,13 +96,25 @@ export function BalatroStatusBar(props: { sessionID?: string }) {
   }
 
   return (
-    <Show when={props.sessionID !== undefined && activeSessionID() === props.sessionID && balatroStore.isActive()}>
-      <box flexShrink={blinds() ? 0 : 1} minWidth={0}>
-        <text fg={blinds() ? theme.text.base : theme.text.muted} wrapMode="none">
-          {blinds() ?? summary()}
-        </text>
-      </box>
-    </Show>
+    <>
+      <Show when={route.data.type === "home"}>
+        <box flexDirection="row" gap={1} flexShrink={1} minWidth={0}>
+          <text fg={suitColor()} wrapMode="none">
+            {homeSuit()}
+          </text>
+          <text fg={theme.text.muted} wrapMode="none">
+            {homeTip()}
+          </text>
+        </box>
+      </Show>
+      <Show when={route.data.type !== "home" && props.sessionID !== undefined && activeSessionID() === props.sessionID && balatroStore.isActive()}>
+        <box flexShrink={blinds() ? 0 : 1} minWidth={0}>
+          <text fg={blinds() ? theme.text.base : theme.text.muted} wrapMode="none">
+            {blinds() ?? summary()}
+          </text>
+        </box>
+      </Show>
+    </>
   )
 }
 
