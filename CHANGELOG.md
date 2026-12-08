@@ -1,4 +1,16 @@
 
+# [0.1.0-alpha.3](https://github.com/showlotus/Balatro/compare/v0.1.0-alpha.2...v0.1.0-alpha.3) (2026-12-08)
+
+
+### Bug Fixes
+
+* **cli:** support --version and time out binary verification ([8d3b874](https://github.com/showlotus/Balatro/commit/8d3b8742ba2013205bc3c5ec4b00c2e121725460))
+
+
+### Features
+
+* align shop, vouchers and jokers with the original Balatro ([8240474](https://github.com/showlotus/Balatro/commit/8240474d5a141e22c71dc0f1bc2bf0417919eec8))
+
 # [0.1.0-alpha.2](https://github.com/showlotus/Balatro/compare/v0.1.0-alpha.1...v0.1.0-alpha.2) (2026-12-06)
 
 
