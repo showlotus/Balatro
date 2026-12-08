@@ -3,7 +3,7 @@ import { useNewDesigns } from "../../../config"
 import { useTheme } from "../../../context/theme"
 import { handColor, moneyColor } from "./colors"
 import { activeSessionID } from "./session"
-import { balatroStore } from "./store"
+import { balatroStore, jokerStatus } from "./store"
 
 export function BalatroSidebar(props: { sessionID: string }) {
   const theme = useTheme()
@@ -41,17 +41,25 @@ export function BalatroSidebar(props: { sessionID: string }) {
                 fallback={<text fg={theme.text.muted}>None</text>}
               >
                 <For each={state.jokers}>
-                  {(joker, i) => (
-                    <box marginTop={i() > 0 ? 1 : 0}>
-                      <text fg={theme.text.base} wrapMode="word">
-                        {`${i() + 1}. ${joker.name}${joker.edition ? ` [${joker.edition}]` : ""} `}
-                        <span style={{ fg: moneyColor(theme) }}>{`($${joker.sellValue})`}</span>
-                      </text>
-                      <text fg={theme.text.muted} wrapMode="word">
-                        {joker.description}
-                      </text>
-                    </box>
-                  )}
+                  {(joker, i) => {
+                    const status = jokerStatus(joker)
+                    return (
+                      <box marginTop={i() > 0 ? 1 : 0}>
+                        <text fg={theme.text.base} wrapMode="word">
+                          {`${i() + 1}. ${joker.name}${joker.edition ? ` [${joker.edition}]` : ""} `}
+                          <span style={{ fg: moneyColor(theme) }}>{`($${joker.sellValue})`}</span>
+                        </text>
+                        <text fg={theme.text.muted} wrapMode="word">
+                          {joker.description}
+                        </text>
+                        <Show when={status.amount && status.amount !== "—"}>
+                          <text fg={theme.text.feedback.info.base} wrapMode="word">
+                            {`▸ ${status.amount}`}
+                          </text>
+                        </Show>
+                      </box>
+                    )
+                  }}
                 </For>
               </Show>
             </box>
@@ -105,6 +113,7 @@ export function BalatroSidebar(props: { sessionID: string }) {
                     <box marginTop={i() > 0 ? 1 : 0}>
                       <text fg={theme.text.base} wrapMode="word">
                         {tag.name}
+                        {tag.triggered ? <span style={{ fg: theme.text.muted }}> (used)</span> : null}
                       </text>
                       <text fg={theme.text.muted} wrapMode="word">
                         {tag.description}

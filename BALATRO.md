@@ -1,7 +1,7 @@
 # Balatro 交互设计
 
-> 状态：交互设计已定稿。第二步（用假数据搭交互骨架）进行中，骨架主体已搭，尚未实机验证。
-> 更新：2026-12-04
+> 状态：交互设计已定稿。对局流程已可完整跑通，规则层仍在用占位实现。
+> 更新：2026-12-07
 
 本文记录三类内容：**已确认**的结论、**提案**（已给出设计但未经确认）、**待确认**事项。名称与效果取自原版的本地化数据（ns2250225/Balatro 仓库的 `assets/data/loc_en.json`）。
 
@@ -18,19 +18,19 @@
 9. **工作顺序**：先梳理清楚每个功能的触发动作与流转，再用假数据搭交互骨架，最后接入游戏逻辑。当前处于第二步。
 10. **落地位置**：Balatro 仓库。早期在 dsterm 仓库的 `feat/balatro` 分支上开发，2026-12-04 起以独立的 Balatro 仓库为准。
 11. **选牌**：支持在命令里直接写序号，也支持 question 式的多选。序号支持区间和混排，重叠取合集，超过 5 张拦下。详见 6.2。
-12. **命令命名与 Agent 作用域**：新增独立 `Balatro` Agent（`id: "balatro"`）。在 `Balatro` Agent 下，命令作用域仅放行游戏命令（屏蔽其他内置斜杠命令与命令面板噪音），且命令名精简去掉 `balatro:` 前缀（`/play`、`/discard`、`/jokers`、`/consumables`、`/status`、`/buy`、`/reroll`、`/next` 等，保留 `/balatro` 作为菜单入口）；在非 `Balatro` Agent 下保留 `/balatro:` 前缀避免与内置 `/status` 冲突。执行 `/balatro` 开局时自动切换到 `Balatro` Agent，作用域内输入未知 `/xxx` 拦截并弹 `Unknown Balatro command`。
+12. **命令命名与 Agent 作用域**：独立版只有一个 `Balatro` Agent（`id: "balatro"`）。命令作用域仅放行游戏命令（屏蔽其他内置斜杠命令与命令面板噪音），命令名一律不带前缀（`/play`、`/discard`、`/jokers`、`/consumables`、`/status`、`/buy`、`/reroll`、`/next`、`/blinds` 等），`/balatro` 作为菜单入口单独保留。作用域内输入未知 `/xxx` 拦截并弹 `Unknown balatro command`。
 13. **盲注选择**：用弹窗展示当前 Ante 的三个盲注，回合结束时自动打开，也可以用命令手动打开查看。列表按盲注分组，每个盲注下方是 Select 和 Skip。
 14. **Boss Blind 不可跳过**：这是本项目自己的规则，原版可以跳过。
 15. **跳过的奖励**：选择跳过时，要能看到会拿到的 Tag 的内容。
 16. **已拿到的 Tag**：只展示在 sidebar 里（`sidebar.content` 槽位），不放进 status bar。
 17. **常驻展示分工**：底部 status 栏（`prompt.footer.status`）单行展示小丑牌的数量与名称以及消耗牌的数量；sidebar（`sidebar.content`）分区块展示小丑牌详情、消耗牌详情、已拿到的 Tags 与牌型等级（各区块支持折叠，无内容时隐藏）。
-18. **小丑牌管理**：只保留 `/balatro:jokers` 打开小丑牌列表弹窗，在弹窗内支持直接移动顺序和售出，不单独提供移动/售出的命令行快捷方式；售出需二次确认（连按两次快捷键，`Press <key> again to confirm`）。
-19. **牌型等级**：展示在 sidebar 中（`sidebar.content` 槽位，支持折叠），列出各牌型等级、基础 Chips × Mult 与打出次数，不单独设 `/balatro:hands` 弹窗。
-20. **商店**：打败盲注后自动结算，随后在对话流里发一条商店气泡（Markdown 表格），不再保留 `/balatro:cashout` 一步，也不提供手动打开商店的命令（无 `/balatro:shop`）。购买、重掷（Reroll）、进入下一轮都用命令：`/balatro:buy <序号>`、`/balatro:reroll`、`/balatro:next`；`/balatro:buy` 不带序号时打开购买面板。详见 7.1。
+18. **小丑牌管理**：只保留 `/jokers` 打开小丑牌列表弹窗，在弹窗内支持直接移动顺序和售出，不单独提供移动/售出的命令行快捷方式；售出需二次确认（连按两次快捷键，`Press <key> again to confirm`）。
+19. **牌型等级**：展示在 sidebar 中（`sidebar.content` 槽位，支持折叠），列出各牌型等级、基础 Chips × Mult 与打出次数，不单独设 `/hands` 弹窗。
+20. **商店**：打败盲注后自动结算，随后在对话流里发一条商店气泡（Markdown 表格），不再保留 `/cashout` 一步，也不提供手动打开商店的命令（无 `/shop`）。购买、重掷（Reroll）、进入下一轮都用命令：`/buy <序号>`、`/reroll`、`/next`；`/buy` 不带序号时打开购买面板。详见 7.1。
 21. **补牌**：出牌或弃牌后，本轮未结束就自动从牌库补抽到手牌上限，并发最新的手牌气泡。详见 6.3。
 22. **手牌状态**：当前手牌数与上限、剩余出牌和弃牌次数放在手牌气泡的表格下方，不重复放到常驻区域。详见 5.4。
 23. **开卡包**：买下卡包后打开开卡包弹窗，选满或跳过后关闭弹窗，回到对话流里的商店气泡；Arcana / Spectral 包在弹窗顶部紧凑展示从牌堆抽出的临时手牌，选定需目标牌的消耗牌后原地切到临时手牌多选界面。详见 7.2。
-24. **消耗牌管理**：只保留 `/balatro:consumables` 打开消耗牌列表弹窗，支持 `enter` 使用（需目标牌时切到 6.2 选牌界面）和 `backspace` / `delete` 二次确认售出，不单独提供使用/售出的命令行快捷方式。详见 7.4。
+24. **消耗牌管理**：只保留 `/consumables` 打开消耗牌列表弹窗，支持 `enter` 使用（需目标牌时切到 6.2 选牌界面）和 `backspace` / `delete` 二次确认售出，不单独提供使用/售出的命令行快捷方式。详见 7.4。
 25. **开局弹窗**：`/balatro` 菜单、Choose Deck、Stake 统一使用列表对话框（`DialogSelect`）。
 26. **无存档菜单**：没有存档时，隐藏 Continue 和 Abandon，只显示 New Game 和 Help。
 27. **首批范围**：首批实现无依赖的 9 个牌组，挑战等级实现 White、Red、Blue Stake，其余随对应系统补齐。
@@ -85,7 +85,7 @@
 - 条件不满足时只弹一条提示，不改变任何状态。
 - 揭示动画：出战时手牌气泡逐张出现；出牌结果和结算气泡的正文逐字出现、表格逐行出现，结算气泡揭完后停留片刻再发后续气泡。揭示期间输入框禁用，出牌、弃牌、选牌和排序快捷键不响应。弃牌、跳过、购买等其余气泡直接出现，不做揭示。
 
-命令名统一用英文和 `/balatro:` 前缀，在各段设计时确定。第二段见第 6 节，第三段（商店、卡包、小丑牌、消耗牌、通关）见第 7 节。
+命令名统一用英文，不带前缀，在各段设计时确定。第二段见第 6 节，第三段（商店、卡包、小丑牌、消耗牌、通关）见第 7 节。
 
 ## 5. 第一段：入口 → 牌组 → 挑战等级 → 手牌
 
@@ -95,7 +95,7 @@
 
 提案：
 
-- `/balatro` 打开菜单。`/balatro:new`、`/balatro:continue`、`/balatro:help`、`/balatro:abandon` 直接跳到对应项。
+- `/balatro` 打开菜单。菜单是唯一的游戏入口，不另设 New、Continue、Help、Abandon 的快捷命令。
 - `↑↓` 选择，`enter` 确认，`esc` 关闭。有存档时光标默认在 Continue，否则在 New Game。
 
 | 选项 | 有存档时 | 没有存档时 |
@@ -124,7 +124,7 @@
 | Erratic Deck | All Ranks and Suits in deck are randomized | 无 |
 | Painted Deck | +2 hand size, +2 Joker slots | 无 |
 | Zodiac Deck | Start with 3 Jokers | 无 |
-| Green Deck | $1 per remaining Hand and Discard at end of round; no Interest | 结算 |
+| Green Deck | $2 per remaining Hand and $1 per remaining Discard at end of round; no Interest | 结算 |
 | Plasma Deck | Balance Chips and Mult when scoring; larger Blind size | Scoring |
 | Anaglyph Deck | Gain a Double Tag after each Boss Blind | Tags |
 | Ghost Deck | Spectral cards may appear in shop; start with a Hex card | Spectral |
@@ -149,6 +149,8 @@
 | Purple Stake | Required score scales even faster than Green |
 | Orange Stake | Shop can have Perishable Jokers (debuffed after 5 rounds) |
 | Gold Stake | Shop can have Rental Jokers (costs $3 per round) |
+
+首批只实现 White、Red、Blue Stake。已实现的效果与原版一致：Red Stake 的 Small Blind 不给奖励金，Blue Stake 减 1 次弃牌。
 
 ### 5.4 手牌展示
 
@@ -208,7 +210,7 @@ Markdown 元素的用法：
 
 | 快捷键 | 作用 | 生效条件 | 对应命令 |
 |---|---|---|---|
-| `tab` | 在 rank 和 suit 排序间快速切换，原地更新最新手牌气泡并弹提示 | 有进行中的游戏，且输入框为空、无补全菜单、无弹窗/选牌面板 | `/balatro:sort rank`、`/balatro:sort suit` |
+| `tab` | 在 rank 和 suit 排序间快速切换，原地更新最新手牌气泡并弹提示 | 有进行中的游戏，且输入框为空、无补全菜单、无弹窗/选牌面板 | 无（只保留快捷键） |
 
 平时按键行为不变（输入斜杠命令时 `tab` 照常补全，选牌面板里 `tab` 照常提交）。
 
@@ -237,11 +239,11 @@ Markdown 元素的用法：
 
 | 命令 | 生效状态 | 作用 | 下一步 |
 |---|---|---|---|
-| `/balatro:blinds` | 任何时候 | 打开盲注弹窗。Blind select 时可以操作，其余状态只读 | `esc` 关闭 |
-| `/balatro:select` | Blind select | 不开弹窗，直接出战当前盲注 | 写盲注标记气泡，发手牌气泡 |
-| `/balatro:skip` | Blind select，当前不是 Boss | 不开弹窗，直接跳过当前盲注 | 写 `Skipped` 气泡，停在 Blind select |
-| `/balatro:play <序号>` | Playing | 出牌，1 到 5 张 | 结果气泡和新手牌气泡；达标则自动结算并发结算气泡和商店气泡 |
-| `/balatro:discard <序号>` | Playing | 弃牌，1 到 5 张 | 结果气泡和新手牌气泡 |
+| `/blinds` | 任何时候 | 打开盲注弹窗。Blind select 时可以操作，其余状态只读 | `esc` 关闭 |
+| `/play <序号>` | Playing | 出牌，1 到 5 张 | 结果气泡和新手牌气泡；达标则自动结算并发结算气泡和商店气泡 |
+| `/discard <序号>` | Playing | 弃牌，1 到 5 张 | 结果气泡和新手牌气泡 |
+
+盲注的出战与跳过只在盲注弹窗里操作：不提供绕过弹窗的命令，避免避开唯一的决策界面。
 
 ### 6.1 盲注选择：出战与跳过
 
@@ -319,9 +321,8 @@ Ante 中段，Small Blind 已跳过，Big Blind 的 Tag 换了一个：
 - Big Blind 的 Tag 在每个 Ante 开始时生成，这个 Ante 里显示的始终是同一个。
 - `Select`：弹窗关闭，对话流写一行 `**Small Blind** · Target 300 · Reward $3` 作为这一轮的标记，然后发手牌气泡。
 - `Skip`：弹窗不关，原地更新，这个分组变成 `Skipped`，对话流写 `**Skipped** · Big Blind · Investment Tag`，下一个盲注变为可操作。
-- 对局中用 `/balatro:blinds` 打开是只读查看，底部只有 `esc Close`，不写入对话流。
-- `esc` 关闭后想继续，用 `/balatro:blinds` 重新打开，或者用 `/balatro:select`、`/balatro:skip` 不开弹窗直接操作。
-- `/balatro:continue`：存档在 Blind select 时打开盲注弹窗，在 Playing 时重发手牌气泡，在 Shop 时不需要额外动作。
+- 对局中用 `/blinds` 打开是只读查看，底部只有 `esc Close`，不写入对话流。
+- 进入 Blind select 时弹窗自动打开：开局选完等级后、每轮结束离开商店后，以及重新进入处于 Blind select 的会话时。`esc` 关闭后用 `/blinds` 重新打开。
 - 已拿到的 Tag 只展示在 sidebar 的 `sidebar.content` 槽位里（名称 + 简短效果/当前数值，无 Tag 时隐藏整个区块；窄终端可通过 `<leader>b` 展开查看）。
 
 原版共 24 个 Tag，名称和效果取自原版数据。`#1#`、`#2#` 是数据里的数值占位，接入规则时再核对：
@@ -363,7 +364,7 @@ Ante 中段，Small Blind 已跳过，Big Blind 的 Tag 换了一个：
 - 多个区间或序号有重叠时取合集。
 - 合并后超过 5 张时拦下。
 
-出牌和弃牌共用这套规则，命令是 `/balatro:play` 和 `/balatro:discard`。序号指最新一条手牌气泡里 `#` 列的数字，所以排序变化后序号也随之变化。
+出牌和弃牌共用这套规则，命令是 `/play` 和 `/discard`。序号指最新一条手牌气泡里 `#` 列的数字，所以排序变化后序号也随之变化。
 
 #### 序号写法
 
@@ -393,7 +394,7 @@ Ante 中段，Small Blind 已跳过，Big Blind 的 Tag 换了一个：
 
 已确认采用这种方式。面板的具体设计是提案，已提交，未提出异议：
 
-- 触发：`/balatro:play` 或 `/balatro:discard` 不带参数时打开面板。
+- 触发：`/play` 或 `/discard` 不带参数时打开面板。
 - 位置：照 question 表单的做法，出现时替换输入框，对话流不受影响。
 - 标题行：`Play cards` 或 `Discard cards`，后面显示已选张数。出牌面板同时显示当前牌型。
 - 每行是序号、选中标记和牌面，序号与手牌气泡的 `#` 列一致。
@@ -425,7 +426,7 @@ Ante 中段，Small Blind 已跳过，Big Blind 的 Tag 换了一个：
 
 - 最多选 5 张，切第 6 张时底部提示 `You can play up to 5 cards`。
 - 空选提交时底部提示 `Select 1 to 5 cards`，面板不关。
-- 提交后对话流回显展开后的序号命令，例如 `/balatro:play 2 3`，之后的气泡和序号直出相同。
+- 提交后对话流回显展开后的序号命令，例如 `/play 2 3`，之后的气泡和序号直出相同。
 - 第 10 张以后的牌只能用方向键选，因为数字键只到 9。
 - 与 question 表单不同的一处：`tab` 直接提交，不经过确认页。
 
@@ -481,7 +482,7 @@ Chips 32 × Mult 2 = **64** · Score 64 / 300
 
 自动结算已确认；结算气泡的格式是提案，已提交，未提出异议。
 
-- 打败盲注后自动结算并发结算气泡，不保留 `/balatro:cashout` 这一步。结算气泡之后自动发商店气泡，见 7.1。
+- 打败盲注后自动结算并发结算气泡，不保留 `/cashout` 这一步。结算气泡之后自动发商店气泡，见 7.1。
 - 结算气泡：
 
 ```markdown
@@ -509,7 +510,7 @@ Chips 32 × Mult 2 = **64** · Score 64 / 300
 
 *Score 120 / 450 · Red Deck · White Stake*
 
-*`/balatro:new` start a new run*
+*`/balatro` start a new run*
 ```
 
 - Game Over 后删除存档，回到未开始的状态，不记录成绩。
@@ -520,10 +521,10 @@ Chips 32 × Mult 2 = **64** · Score 64 / 300
 
 | 情况 | 提示 |
 |---|---|
-| 没有进行中的对局 | `No run in progress. Use /balatro:new` |
+| 没有进行中的对局 | `No run in progress. Use /balatro` |
 | 不在 Blind select 时用了 select 或 skip | `No blind to select` |
 | 不在对局中用了 play 或 discard | `No blind in progress` |
-| 没写序号或写了非数字 | `Usage: /balatro:play 1 2 3` |
+| 没写序号或写了非数字 | `Enter opens the card selector` |
 | 没有弃牌次数 | `No discards left` |
 | 对 Boss Blind 用了 skip | `Boss Blind cannot be skipped` |
 | Boss 的限制 | 由规则给出，例如 `The Psychic: you must play 5 cards` |
@@ -536,22 +537,22 @@ Chips 32 × Mult 2 = **64** · Score 64 / 300
 
 | 命令 | 生效状态 | 作用 | 下一步 |
 |---|---|---|---|
-| `/balatro:jokers` | 对局中 | 打开 `Jokers` 列表弹窗，查看详情并直接移动顺序、售出 | `esc` 关闭 |
-| `/balatro:consumables` | 对局中 | 打开 `Consumables` 列表弹窗，查看详情并直接使用、售出 | `esc` 关闭 |
-| `/balatro:status` | 对局中 | 打开只读总览对话框（Deck / Stake / Ante / Money / 剩余牌库 / Vouchers） | `esc` 关闭 |
-| `/balatro:endless` | Victory | 进入无尽模式（Ante 9+） | 照常自动结算并进入商店 |
-| `/balatro:buy <序号>` | Shop | 购买对应序号的商品，可以写多个；不带序号时打开购买面板 | 原地更新商店气泡；买下卡包时打开开卡包弹窗 |
-| `/balatro:reroll` | Shop | 重掷商店的 Cards 分组 | 原地更新商店气泡 |
-| `/balatro:next` | Shop | 离开商店，进入下一个 Blind select | 打开盲注弹窗 |
+| `/jokers` | 对局中 | 打开 `Jokers` 列表弹窗，查看详情并直接移动顺序、售出 | `esc` 关闭 |
+| `/consumables` | 对局中 | 打开 `Consumables` 列表弹窗，查看详情并直接使用、售出 | `esc` 关闭 |
+| `/status` | 对局中 | 打开只读总览对话框（Deck / Stake / Ante / Money / 剩余牌库 / Vouchers） | `esc` 关闭 |
+| `/endless`（待实现） | Victory | 进入无尽模式（Ante 9+） | 照常自动结算并进入商店 |
+| `/buy <序号>` | Shop | 购买对应序号的商品，可以写多个；不带序号时打开购买面板 | 原地更新商店气泡；买下卡包时打开开卡包弹窗 |
+| `/reroll` | Shop | 重掷商店的 Cards 分组 | 原地更新商店气泡 |
+| `/next` | Shop | 离开商店，进入下一个 Blind select | 打开盲注弹窗 |
 
 ### 7.1 商店（Shop）
 
 已确认：
 
-- 打败盲注后自动结算并进入 Shop，随后在对话流里发一条商店气泡；**不允许在游戏过程中主动打开**，不提供 `/balatro:shop` 命令。
+- 打败盲注后自动结算并进入 Shop，随后在对话流里发一条商店气泡；**不允许在游戏过程中主动打开**，不提供 `/shop` 命令。
 - 商店气泡是一张 Markdown 表格，列出未售出的商品：序号、名称、类型（Card / Voucher / Booster）、价格和完整效果。钱不够或没有空卡槽的商品仍然列出，在效果后面注明买不了的原因。
-- 购买、重掷、进入下一轮都用命令完成：`/balatro:buy`、`/balatro:reroll`、`/balatro:next`。购买和重掷后原地更新最新一条商店气泡，不追加新气泡。
-- `/balatro:buy` 不带序号时打开购买面板。面板与 6.2 的选牌面板是同一套交互，列出未售出的商品和价格。
+- 购买、重掷、进入下一轮都用命令完成：`/buy`、`/reroll`、`/next`。购买和重掷后原地更新最新一条商店气泡，不追加新气泡。
+- `/buy` 不带序号时打开购买面板。面板与 6.2 的选牌面板是同一套交互，列出未售出的商品和价格。
 - 买下卡包时打开开卡包弹窗，见 7.2；选满或跳过后关闭弹窗，商店气泡仍在对话流里。
 
 商店最初设计为不可关闭的分组弹窗，2026-12-04 确认改为对话流气泡加命令。
@@ -567,15 +568,15 @@ Chips 32 × Mult 2 = **64** · Score 64 / 300
 | 4 | Arcana Pack | Booster | $4 | Choose 1 of up to 3 Tarot cards |
 | 5 | Buffoon Pack | Booster | $4 | Choose 1 of up to 2 Joker cards |
 
-*`/balatro:buy <序号>` buy · `/balatro:reroll` reroll · `/balatro:jokers` `/balatro:consumables` manage · `/balatro:next` next round*
+*`/buy <序号>` buy · `/reroll` reroll · `/jokers` `/consumables` manage · `/next` next round*
 ```
 
 规则：
 
-- **购买**：`/balatro:buy <序号>` 买下对应序号的商品，这一行从商店气泡里移除，金钱和持有数同步更新。可以一次写多个序号，按顺序购买；被拦下或买下卡包时停止，买下卡包时打开开卡包弹窗，见 7.2。没有空卡槽（Joker 槽位已满买 Joker，或 Consumable 槽位已满买消耗牌）或钱不够时**禁止购买**，只弹提示、不扣钱。
-- **重掷**：`/balatro:reroll` 只刷新 Cards 分组，Voucher 和 Booster Packs 不变。费用从 `$5` 起，每重掷一次 `+$1`，离开商店后重置。钱不够时弹提示。
-- **腾卡槽 / 管理牌组**：`/balatro:jokers` 打开 `Jokers` 弹窗（7.3），`/balatro:consumables` 打开 `Consumables` 弹窗（7.4）；售出、调序、使用后金钱与槽位数同步更新，按 `esc` 关闭弹窗回到商店气泡。
-- **进入下一轮**：`/balatro:next` 进入 Blind select 并自动打开盲注弹窗，不写入对话流。
+- **购买**：`/buy <序号>` 买下对应序号的商品，这一行从商店气泡里移除，金钱和持有数同步更新。可以一次写多个序号，按顺序购买；被拦下或买下卡包时停止，买下卡包时打开开卡包弹窗，见 7.2。没有空卡槽（Joker 槽位已满买 Joker，或 Consumable 槽位已满买消耗牌）或钱不够时**禁止购买**，只弹提示、不扣钱。
+- **重掷**：`/reroll` 只刷新 Cards 分组，Voucher 和 Booster Packs 不变。费用从 `$5` 起，每重掷一次 `+$1`，离开商店后重置。钱不够时弹提示。
+- **腾卡槽 / 管理牌组**：`/jokers` 打开 `Jokers` 弹窗（7.3），`/consumables` 打开 `Consumables` 弹窗（7.4）；售出、调序、使用后金钱与槽位数同步更新，按 `esc` 关闭弹窗回到商店气泡。
+- **进入下一轮**：`/next` 进入 Blind select 并自动打开盲注弹窗，不写入对话流。
 - **中途退出**：存档停留在 Shop 状态，货架和重掷费用都保存在存档里；下次打开时商店气泡随对话流一起恢复，Continue 不需要额外动作。
 - **对话流留痕**：购买和重掷成功时各写一条结果气泡，例如 `**Bought** · Jolly Joker · -$3`。进入下一轮和被拦下的操作不写。
 
@@ -603,7 +604,7 @@ Chips 32 × Mult 2 = **64** · Score 64 / 300
 - **常驻展示（已确认）**：
   - 底部 status 栏（`prompt.footer.status`）按生效顺序单行展示小丑牌数量与名称，并在末尾附带消耗牌数量，例如 `Jokers (2/5): 1. Jolly Joker · 2. Blueprint  |  Items (1/2)`。未开始对局时隐藏；小丑牌列表过长时自动截断名称，保留 `Items (x/y)` 可见。
   - Sidebar（`sidebar.content`）设可折叠的 `Jokers` 区块，按生效顺序列出每张小丑牌的名称、标记（Edition / Eternal / Perishable / Rental）与完整效果；无小丑牌时隐藏。
-- **弹窗管理（已确认）**：`/balatro:jokers` 打开 `Jokers` 列表弹窗，按生效顺序列出所有小丑牌，每行左侧显示名称与标记（Edition / Eternal / Perishable / Rental），**右侧显示售出金额（如 `Sell $2`，Eternal 不可售）**，行下灰字显示完整效果。弹窗内支持直接操作：
+- **弹窗管理（已确认）**：`/jokers` 打开 `Jokers` 列表弹窗，按生效顺序列出所有小丑牌，每行左侧显示名称与标记（Edition / Eternal / Perishable / Rental），**右侧显示售出金额（如 `Sell $2`，Eternal 不可售）**，行下灰字显示完整效果。弹窗内支持直接操作：
   - `↑↓`：选择小丑牌
   - `←` / `→`（或 `shift+↑` / `shift+↓`）：向前/向后移动顺序，同时实时更新底部 status 栏顺序
   - `backspace` / `delete`：售出当前小丑牌（Playing、Shop 阶段可用；Eternal 不可售并弹提示）。采用与 opencode 删除会话一致的二次确认：首次按下时该行显示 `Press <key> again to confirm`，再次按下确认售出并写入结果气泡；移动光标或按 `esc` 自动取消待确认状态
@@ -632,7 +633,7 @@ Chips 32 × Mult 2 = **64** · Score 64 / 300
 
 - 包含 Tarot（22 张）、Planet（12 张）、Spectral（18 张）。
 - **常驻展示**：底部 status 栏显示消耗牌数量（`Items (1/2)`）；sidebar（`sidebar.content`）设可折叠的 `Consumables` 区块，列出每张消耗牌的名称、类型与完整效果，无消耗牌时隐藏。
-- **弹窗管理**：只保留 `/balatro:consumables` 打开 `Consumables` 列表弹窗，每行左侧显示名称与类型（Tarot / Planet / Spectral），**右侧显示售出金额（如 `Sell $1`）**，行下灰字显示完整效果：
+- **弹窗管理**：只保留 `/consumables` 打开 `Consumables` 列表弹窗，每行左侧显示名称与类型（Tarot / Planet / Spectral），**右侧显示售出金额（如 `Sell $1`）**，行下灰字显示完整效果：
   - `↑↓`：选择消耗牌
   - `enter`：使用当前消耗牌。无需目标手牌的（如 Planet、The Hermit）直接生效并写结果气泡；需要目标手牌的（如 The Empress）在 Playing 阶段原地切到 6.2 选牌界面选目标牌，`tab` 确认生效、`esc` 返回（不在 Playing 阶段时弹提示 `No hand to target`）
   - `backspace` / `delete`：售出当前消耗牌（与小丑牌一致，连按两次二次确认 `Press <key> again to confirm`，确认后写结果气泡）
@@ -640,7 +641,7 @@ Chips 32 × Mult 2 = **64** · Score 64 / 300
 
 ### 7.5 全局状态
 
-- `/balatro:status` 打开只读对话框，汇总当前 Deck、Stake、Ante、Money、牌库剩余张数及已购买的 Vouchers，不写入对话流。已获得的 Tag 固定展示在 sidebar（见 6.1）。
+- `/status` 打开只读对话框，汇总当前 Deck、Stake、Ante、Money、牌库剩余张数及已购买的 Vouchers，不写入对话流。已获得的 Tag 固定展示在 sidebar（见 6.1）。
 
 ### 7.6 通关与无尽模式（Victory & Endless）
 
@@ -649,11 +650,70 @@ Chips 32 × Mult 2 = **64** · Score 64 / 300
 ```markdown
 **YOU WIN!** · Ante 8 cleared · Red Deck · White Stake
 
-*`/balatro:endless` continue in Endless Mode · `/balatro:new` start a new run*
+*`/endless` continue in Endless Mode · `/balatro` start a new run*
 ```
 
-- `/balatro:endless` 进入无尽模式，照常自动结算、进商店，开始 Ante 9 的循环；`/balatro:new` 结束本局并开启新局。
+- `/endless` 进入无尽模式，照常自动结算、进商店，开始 Ante 9 的循环；新一轮通过 `/balatro` 菜单开启。
 
-## 8. 待确认事项
+## 8. 实现状态与待办
 
-已全部确认，暂无待决事项。当前在第二步：交互骨架主体已搭，序号解析与存档已对齐本文；剩余与本文对齐的改动（菜单、缺失命令、选牌面板、首批牌组清单、花色配色、sidebar、Game Over 后的处理、提示文案）和实机验证，之后进入第三步接入游戏逻辑。
+### 已完成
+
+规则层（数值对照原版 Lua 源码核对）：
+
+- 标准牌组为 52 张纯牌，强化牌只通过 Standard 卡包或 Magic Trick / Illusion Voucher 获得
+- Standard 卡包：40% 强化、20% 封蜡、约 0.1% Edition，选中的牌加入牌库
+- Illusion Voucher：商店的游戏牌可能带强化 / Edition / Seal
+- 消耗牌 52 张全部带效果：
+  - 22 张 Tarot（强化/变花色/升点/销毁/复制/给钱/生成）
+  - 12 张 Planet（按牌型升级，含 Flush Five / Flush House / Five of a Kind 的 Planet X / Ceres / Eris）
+  - 18 张 Spectral（封蜡/版本/复制/全花色或全点数转换/全部牌型升级/销毁随机牌/生成）
+- 牌型 12 种，含 Flush Five（160×16）、Flush House（140×14）、Five of a Kind（120×12）
+- 牌型等级计分，等级增量按牌型区分；盲注目标用原版累进表（Ante 1-8 固定，9+ 按原版公式）
+- 卡牌强化 8 种、Edition 5 种、Seal 4 种全部参与计分（含 Lucky 概率、Blue/Purple Seal 生成消耗牌、Glass 碎裂）
+- 小丑牌 66 张，按槽位顺序结算，38 种效果类型；带稀有度（Common / Uncommon / Rare），另有 12 张带被动钩子（盲注选中 / 回合结束 / 卡包跳过 / 消耗牌使用 / 牌被销毁）
+- 小丑成长型（`scaling` 计数器）与复制型（Blueprint / Brainstorm）
+- 被动收益小丑（Golden Joker / Cloud 9 / Egg / Gift Card 等）在回合结束时结算
+- Tag 24 种，分立即 / 下一商店 / 下一回合 / 结算四类时机
+- Voucher 32 种全部实现，含 `requires` 前置链；商店只提供未购买且前置已满足的 Voucher
+- Director's Cut / Retcon 可在 Boss Blind 出现后花 $10 重掷；前者每 Ante 1 次，后者不限次数，进新 Ante 时额度重置
+- Boss Blind 16 种 debuff（花色/人头禁用、出牌限制、基分减半、手牌数、弃牌数等）
+- 15 个牌组（含 Checkered 双色、Erratic 随机、Plasma 平衡计分、Painted 手牌 +2）
+- 牌组自带 Voucher：Magic（Crystal Ball）、Nebula（Telescope）、Zodiac（Tarot Merchant + Planet Merchant + Overstock）
+- 需要目标牌的消耗牌自动切到选牌界面，按牌自身的 targetCount 限制选择数量
+
+商店（对照 `functions__UI_definitions.lua:742` 与 `game.lua:1901-1984`）：
+
+- 卡槽数量 = 2 + Overstock 加成，每格按出现率抽类型：小丑 20 / 塔罗 4 / 星球 4 / 游戏牌 0 / 幻灵 0
+- Voucher 槽 1 个，从「未购买且前置满足」的池中抽取
+- 卡包 2 个，按 `get_pack()` 权重抽（Arcana / Celestial / Standard 各 1，Buffoon 0.6，Spectral 0.3，Mega 变体 0.25）；每局首个商店强制 Buffoon
+- 卡包内容从真实池随机抽：Arcana → Tarot、Celestial → Planet、Spectral → Spectral、Buffoon → Joker
+- Telescope 保证 Celestial 卡包含最常出牌型的 Planet；Omen Globe 让 Arcana 卡包出现 Spectral
+
+界面：
+
+- 卡牌效果符号化：`◆` 强化 / `✦` Edition / `◉` Seal / `▽` debuff，分色显示
+- 小丑触发状态：`jokerStatus` 返回 active / amount / reason，用于弹窗与 sidebar
+- 分步计分表：逐牌、逐小丑列出，标注来源；复制型显示 `Blueprint → Green Joker`
+- 钩子日志在结算气泡内显示
+
+### 待办
+
+按优先级排列：
+
+| 优先级 | 项目 | 缺口 | 说明 |
+|---|---|---|---|
+| P3 | **小丑牌补齐** | 66 / 150 | 剩余 84 张，多数需要独立状态机（如 Vampire 吸收强化）或概率系统 |
+| P4 | **Boss Blind 补齐** | 16 / 25 | 剩余 9 种依赖面朝下抽牌、逐牌视觉，终端形态难表达 |
+| P5 | **无尽模式** | — | `/endless` 未实现，Victory 后直接结束 |
+| P6 | **牌组补齐** | 15 / 16 | 缺 Challenge Deck（挑战模式专用） |
+
+### 测试
+
+单元测试位于 `packages/tui/test/balatro/`，用 `bun test` 运行：
+
+- `hands.test.ts` — 牌型判定（12 种 + 边界）
+- `scoring.test.ts` — 计分（强化 / Edition / Seal / 小丑 / Plasma）
+- `consumables.test.ts` — Tarot / Planet / Spectral 效果
+- `tags-vouchers.test.ts` — Tag 与 Voucher 效果、商店生成、卡包内容、Boss 重掷
+- `jokers.test.ts` — 小丑效果与 `jokerStatus`

@@ -11,9 +11,7 @@ import { balatroStore, cardLabel, parseIndices } from "./store"
 
 const SELECTION_COMMANDS: Record<string, "play" | "discard"> = {
   play: "play",
-  "balatro:play": "play",
   discard: "discard",
-  "balatro:discard": "discard",
 }
 
 export function BalatroStatusBar(props: { sessionID?: string }) {
@@ -25,14 +23,18 @@ export function BalatroStatusBar(props: { sessionID?: string }) {
       state.jokers.length > 0
         ? state.jokers.map((j, i) => `${i + 1}. ${j.name}`).join(" · ")
         : "None"
-    return `Jokers (${state.jokers.length}/${state.jokerSlots}): ${jokerNames}  |  Consumables (${state.consumables.length}/${state.consumableSlots})`
+    const consumableNames =
+      state.consumables.length > 0
+        ? state.consumables.map((c, i) => `${i + 1}. ${c.name}`).join(" · ")
+        : "None"
+    return `Jokers (${state.jokers.length}/${state.jokerSlots}): ${jokerNames}  |  Consumables (${state.consumables.length}/${state.consumableSlots}): ${consumableNames}`
   }
 
   const blinds = () => {
     if (state.phase !== "blinds") return
     const blind = state.blinds[state.currentBlindIndex]
     if (!blind) return
-    return `Ante ${state.ante}/${state.maxAnte} · ${blind.name} · Target ${formatNumber(blind.target)} · /next to choose`
+    return `Ante ${state.ante}/${state.maxAnte} · ${blind.name} · Target ${formatNumber(blind.target)} · /blinds to choose`
   }
 
   return (

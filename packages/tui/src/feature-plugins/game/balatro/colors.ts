@@ -7,6 +7,9 @@ export interface GameColors {
   chips: RGBA
   mult: RGBA
   xmult: RGBA
+  enhancement: RGBA
+  edition: RGBA
+  seal: RGBA
   money: RGBA
   score: RGBA
   target: RGBA
@@ -31,10 +34,14 @@ export const GAME_COLORS_FILTER = [
   "Hands",
   "Discards",
   "Ante",
+  "◆",
+  "✦",
+  "◉",
+  "▽",
 ]
 
 const TOKEN =
-  /((?:[0-9JQKA]+)?[♠♥♦♣]|\+\d[\d,]* Chips|Chips \d[\d,]*|\+\d[\d,]* Mult|Mult \d[\d,]*|X\d[\d,]*(?:\.\d+)? Mult|[+-]?\$[\d,]+|= \+[\d,]+(?:\.\d+)?[KMBTQ]?|Score: [\d,]+(?:\.\d+)?[KMBTQ]?|\/ [\d,]+(?:\.\d+)?[KMBTQ]?|Target: [\d,]+(?:\.\d+)?[KMBTQ]?|Ante \d+\/\d+|Hands: \d+\/\d+|Discards: \d+\/\d+|Hand: \d+\/\d+|Sort: (?:Rank|Suit)|Shift\+Tab)/g
+  /([◆✦◉▽] [A-Za-z0-9 .$+×]+|(?:[0-9JQKA]+)?[♠♥♦♣]|\+\d[\d,]* Chips|Chips \d[\d,]*|\+\d[\d,]* Mult|Mult \d[\d,]*|X\d[\d,]*(?:\.\d+)? Mult|[+-]?\$[\d,]+|= \+[\d,]+(?:\.\d+)?[KMBTQ]?|Score: [\d,]+(?:\.\d+)?[KMBTQ]?|\/ [\d,]+(?:\.\d+)?[KMBTQ]?|Target: [\d,]+(?:\.\d+)?[KMBTQ]?|Ante \d+\/\d+|Hands: \d+\/\d+|Discards: \d+\/\d+|Hand: \d+\/\d+|Sort: (?:Rank|Suit)|Shift\+Tab)/g
 const SUIT = /[♠♥♦♣]/
 const RED_SUITS = new Set(["♥", "♦"])
 
@@ -49,6 +56,9 @@ export function gameColors(theme: ComponentTheme, newDesigns: boolean): GameColo
     chips: blue ?? info,
     mult: red,
     xmult: theme.text.feedback.warning.base,
+    enhancement: blue ?? info,
+    edition: (theme.hue as Record<string, Record<typeof step, RGBA> | undefined>).purple?.[step] ?? theme.text.feedback.warning.base,
+    seal: theme.text.feedback.error.base,
     money: moneyColor(theme),
     score: theme.text.base,
     target: red,
@@ -97,6 +107,14 @@ export function handColor(theme: ComponentTheme, name: string | undefined, newDe
       if (gold && !same(gold, hue("orange", step))) return gold
       return hue("red", alt) ?? hue("purple", alt) ?? theme.text.base
     }
+    // The rare hands rank above Straight Flush, so they share its standout color.
+    case "Five of a Kind":
+    case "Flush House":
+    case "Flush Five": {
+      const pink = hue("pink", step)
+      if (pink) return pink
+      return theme.markdown.strong ?? theme.text.feedback.warning.base
+    }
     default:
       return theme.text.muted
   }
@@ -113,6 +131,10 @@ function tokenColor(token: string, colors: GameColors): RGBA {
   if (token.startsWith("Ante") || token.startsWith("Hand:") || token.startsWith("Sort:")) return colors.money
   if (/^[+-]?\$/.test(token)) return colors.money
   if (token.includes("Chips")) return colors.chips
+  if (token.startsWith("◆")) return colors.enhancement
+  if (token.startsWith("✦")) return colors.edition
+  if (token.startsWith("◉")) return colors.seal
+  if (token.startsWith("▽")) return colors.hint
   if (token.startsWith("X")) return colors.xmult
   return colors.mult
 }

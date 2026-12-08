@@ -2,12 +2,14 @@ import { TextAttributes } from "@opentui/core"
 import { createMemo, createSignal } from "solid-js"
 import { useTerminalDimensions } from "@opentui/solid"
 import type { Plugin } from "@opencode/plugin/tui"
+import { Keymap } from "../../../context/keymap"
 import { useTheme } from "../../../context/theme"
+import { DialogHeader, DialogLayout, useDialog } from "../../../ui/dialog"
 import { DialogSelect, type DialogSelectOption } from "../../../ui/dialog-select"
-import { DECKS, STAKES } from "./mock-data"
+import { DECKS, STAKES } from "./data"
 import { moneyColor } from "./colors"
 import { formatNumber } from "./formatter"
-import { balatroStore, cardLabel } from "./store"
+import { balatroStore, cardLabel, jokerStatus } from "./store"
 
 function wrapLine(text: string, maxWidth: number): string[] {
   const width = Math.max(16, maxWidth)
@@ -96,6 +98,47 @@ export function createBalatroDialogs(context: Plugin.Context) {
     context.ui.dialog.show(() => <StatusDialog />)
   }
 
+  function openHelp() {
+    context.ui.dialog.show(() => <HelpDialog />, () => queueMicrotask(() => openMenu()))
+  }
+
+  function HelpDialog() {
+    const dialog = useDialog()
+    const theme = useTheme().surface("dialog")
+
+    Keymap.createLayer(() => ({
+      mode: "modal",
+      commands: [
+        { bind: "escape", title: "Close help", group: "Dialog", run: () => dialog.clear() },
+        { bind: "return", title: "Close help", group: "Dialog", run: () => dialog.clear() },
+      ],
+    }))
+
+    const help = [
+      "Build poker hands to beat each Blind's Target before your Hands run out.",
+      "",
+      "Blinds    Select the current Blind to start, or Skip it for a Tag.",
+      "          Boss Blinds cannot be skipped.",
+      "Score     Chips × Mult. Clear the Target to earn cash and open the Shop.",
+      "Cards     /play and /discard take 1-5 cards; run them alone for a panel.",
+      "          Shift+Tab switches hand sorting.",
+      "Shop      /buy, /reroll and /next. Open booster packs from the Shop table.",
+      "Jokers    /jokers to reorder or sell.",
+      "Items     /consumables to use or sell.",
+      "Blinds    /blinds reopens the blind select dialog.",
+    ].join("\n")
+    return (
+      <DialogLayout
+        header={<DialogHeader title="Help" closeLabel="esc" />}
+        footer={{ actions: { primary: [{ title: "ok", key: "enter", onTrigger: () => dialog.clear() }] } }}
+      >
+        <text fg={theme.text.muted} wrapMode="word">
+          {help}
+        </text>
+      </DialogLayout>
+    )
+  }
+
   function MenuDialog() {
     const state = balatroStore.state
     const theme = useTheme().surface("dialog")
@@ -123,7 +166,28 @@ export function createBalatroDialogs(context: Plugin.Context) {
         title: "New Run",
         value: "new",
         description: "Choose a Deck and Stake to start",
-        onSelect: () => openDeckSelect(),
+        onSelect: () => {
+          if (!state.hasSave) {
+            openDeckSelect()
+            return
+          }
+          void context.ui.dialog
+            .confirm({
+              title: "New Run",
+              message: "Starting a new run abandons your current progress.",
+              label: { confirm: "start", cancel: "cancel" },
+            })
+            .then((ok) => {
+              if (ok) openDeckSelect()
+              else openMenu()
+            })
+        },
+      })
+      list.push({
+        title: "Help",
+        value: "help",
+        description: "Rules, commands and controls",
+        onSelect: () => openHelp(),
       })
       if (state.hasSave) {
         list.push({
@@ -131,8 +195,20 @@ export function createBalatroDialogs(context: Plugin.Context) {
           value: "abandon",
           description: "Clear current save and reset",
           onSelect: () => {
-            balatroStore.abandonRun()
-            context.ui.dialog.clear()
+            void context.ui.dialog
+              .confirm({
+                title: "Abandon Run",
+                message: "Abandon this run? Your save will be deleted.",
+                label: { confirm: "abandon", cancel: "cancel" },
+              })
+              .then((ok) => {
+                if (ok) {
+                  balatroStore.abandonRun()
+                  context.ui.dialog.clear()
+                } else {
+                  openMenu()
+                }
+              })
           },
         })
       }
@@ -251,6 +327,25 @@ export function createBalatroDialogs(context: Plugin.Context) {
               balatroStore.skipCurrentBlind()
             },
           })
+        } else {
+          // Director's Cut / Retcon: swap this Ante's Boss for another one once
+          // the Small and Big Blinds are out of the way.
+          const left = balatroStore.bossRerollsLeft()
+          if (left !== 0) {
+            const bossUp = state.currentBlindIndex === 2 && state.phase === "blinds"
+            list.push({
+              title: "Reroll Boss",
+              value: `reroll-boss-${idx}`,
+              category,
+              footer: left < 0 ? "Reroll $10" : `Reroll $10 · ${left} left`,
+              footerColor: moneyColor(theme),
+              details: wrapDetails(["Swap the Boss Blind for a different one this Ante."], width),
+              disabled: !bossUp || state.money < 10,
+              onSelect: () => {
+                balatroStore.rerollBoss()
+              },
+            })
+          }
         }
       })
       return list
@@ -390,6 +485,11 @@ export function createBalatroDialogs(context: Plugin.Context) {
       return state.jokers.map((joker, idx) => {
         const confirming = confirmSellId() === joker.id
         const label = `${idx + 1}. ${joker.name}${joker.edition ? ` [${joker.edition}]` : ""} · ${joker.rarity}`
+        // Static value line so the player can compare Jokers at a glance.
+        const status = jokerStatus(joker)
+        const detail = confirming
+          ? "Press backspace/delete again to confirm sell"
+          : `${joker.description}${status.amount && status.amount !== "—" ? `  (${status.amount})` : ""}`
         return {
           title: label,
           titleView: (
@@ -399,7 +499,7 @@ export function createBalatroDialogs(context: Plugin.Context) {
           ),
           value: idx,
           details: [
-            ...wrapDetails(confirming ? ["Press backspace/delete again to confirm sell"] : [joker.description], width),
+            ...wrapDetails([detail], width),
             ...(idx < state.jokers.length - 1 ? [""] : []),
           ],
           footer: `+$${joker.sellValue}`,
@@ -478,8 +578,16 @@ export function createBalatroDialogs(context: Plugin.Context) {
           footerColor: moneyColor(theme),
           fg: confirming ? theme.text.feedback.warning.base : undefined,
           onSelect: () => {
-            balatroStore.useConsumable(idx)
+            // Tarots that need targets close the dialog and open the card selector.
+            const res = balatroStore.useConsumable(idx)
             setConfirmSellId(undefined)
+            if (res.needsTarget) {
+              if (balatroStore.openConsumeTarget(idx)) {
+                context.ui.dialog.clear()
+              } else {
+                void context.ui.dialog.alert({ title: "No hand to target", message: "Play a blind first." })
+              }
+            }
           },
         }
       })
@@ -538,5 +646,6 @@ export function createBalatroDialogs(context: Plugin.Context) {
     openJokers,
     openConsumables,
     openStatus,
+    openHelp,
   }
 }
