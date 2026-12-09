@@ -12,7 +12,6 @@ import { useLocation } from "../context/location"
 import { useSessionTabs } from "../context/session-tabs"
 import { useTheme } from "../context/theme"
 import { Keymap } from "../context/keymap"
-import { Locale } from "../util/locale"
 import { abbreviateHome } from "../runtime"
 import { useTuiPaths } from "../context/runtime"
 import { truncateFilePath } from "../ui/file-path"
@@ -167,11 +166,13 @@ export function DialogOpen(props: { sessions: SessionInfo[]; onLoad: (sessions: 
       return true
     })
     const attentionByID = new Map(list.map((session) => [session.id, Boolean(attention(session.id))]))
+    // Sessions waiting on the user come first, then most recently opened.
+    const openedAt = (session: SessionInfo) => session.time.viewed ?? session.time.updated
     return list.toSorted((a, b) => {
       const attentionA = attentionByID.get(a.id) ?? false
       const attentionB = attentionByID.get(b.id) ?? false
       if (attentionA !== attentionB) return attentionA ? -1 : 1
-      return b.time.updated - a.time.updated
+      return openedAt(b) - openedAt(a)
     })
   })
 
@@ -207,13 +208,6 @@ export function DialogOpen(props: { sessions: SessionInfo[]; onLoad: (sessions: 
     const attentionCount = candidates.filter((session) => attention(session.id)).length
     const recent = filter().trim() ? sessions() : candidates.slice(0, Math.max(RECENT_LIMIT, attentionCount))
     const sessionOptions = recent.map((session) => {
-      const project = data.project.get(session.projectID)
-      const name = projectName(project)
-      const basename = path.basename(session.location.directory)
-      const label =
-        name && session.location.directory !== project?.canonical && name.toLowerCase() !== basename.toLowerCase()
-          ? `${name} · ${basename}`
-          : name || basename
       const state = attention(session.id)
       const running =
         !state &&
@@ -224,7 +218,9 @@ export function DialogOpen(props: { sessions: SessionInfo[]; onLoad: (sessions: 
         searchText: `${session.id} ${session.location.directory}`,
         value: { type: "session", sessionID: session.id } as OpenTarget,
         category: "Sessions",
-        footer: `${label ? `${Locale.truncate(label, 30)} · ` : ""}${timeAgo(session.time.updated)}`,
+        // "Recently opened" reads `viewed`; sessions never opened fall back to
+        // the last update so every row still shows a time.
+        footer: timeAgo(session.time.viewed ?? session.time.updated),
         onSelect: () => location.set(session.location),
         gutter: sessionStatusGutter(
           theme,

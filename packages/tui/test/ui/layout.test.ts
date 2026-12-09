@@ -8,9 +8,9 @@ import {
 } from "../../src/ui/layout"
 
 test("vertical tabs match the session sidebar and preserve readable content width", () => {
-  expect(SESSION_SIDEBAR_WIDTH).toBe(42)
-  expect(sessionTabsFitVertically(106)).toBe(true)
-  expect(sessionTabsFitVertically(105)).toBe(false)
+  expect(SESSION_SIDEBAR_WIDTH).toBe(46)
+  expect(sessionTabsFitVertically(110)).toBe(true)
+  expect(sessionTabsFitVertically(109)).toBe(false)
 })
 
 test("vertical tabs account for a resized width", () => {

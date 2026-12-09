@@ -63,7 +63,7 @@
 | question 表单（`FormPrompt`）出现时替换输入框显示。多选的按键是 `↑↓` 或 `jk` 移动、`return` 和 `space` 切换、`1`–`9` 切换第 N 项、`tab` 或 `→` 进入确认页后 `return` 提交、`esc` 取消。组件绑定表单队列和回复流程，游戏不能直接挂载 | `packages/tui/src/routes/session/form.tsx`、`packages/tui/src/routes/session/index.tsx` |
 | dsterm 内置 46 个斜杠命令，没有以 `balatro` 开头的，但 `/status` 和 `/new` 已被占用。`parseSlashHead` 把第一个空白之前的整段当作命令名，冒号可用。斜杠补全按名称和描述模糊匹配，最多显示 10 条。`submitInner` 只对声明了 `arguments: true` 的命令本地执行，命令名是大小写敏感的精确匹配 | `packages/tui/src/prompt/parse.ts`、`packages/tui/src/component/prompt/` 下的 `index.tsx` 和 `autocomplete.tsx` |
 | 宿主的列表对话框（`DialogSelect`）支持按 `category` 分组，小标题是一个字符串。每行可以带右侧文字和额外的小字行。标成 `disabled` 的选项会被从列表里过滤掉，不会只是变暗 | `packages/tui/src/ui/dialog-select.tsx` |
-| dsterm 的 sidebar 有 `sidebar.content` 和 `sidebar.footer` 两个槽位可供插件使用；固定宽 42 列（内容区约 37 列），`session.sidebar` 默认 `auto`，仅在可用宽度 > 120 列时常驻显示，窄终端需 `<leader>b`（默认 `ctrl+x b`）以覆盖层打开 | `packages/plugin/src/tui/context.ts`、`packages/tui/src/ui/layout.ts`、`packages/tui/src/component/session-frame.tsx` |
+| dsterm 的 sidebar 有 `sidebar.content` 和 `sidebar.footer` 两个槽位可供插件使用；固定宽 46 列（内容区约 41 列），`session.sidebar` 默认 `auto`，仅在可用宽度 > 120 列时常驻显示，窄终端需 `<leader>b`（默认 `ctrl+x b`）以覆盖层打开 | `packages/plugin/src/tui/context.ts`、`packages/tui/src/ui/layout.ts`、`packages/tui/src/component/session-frame.tsx` |
 | 列表对话框支持弹窗级的单键动作（`actions`，`selection: "none"` 时显示在底部按键提示里）和额外的按键绑定（`bindings`），每行可以用 `fg` 单独设颜色。把 `renderFilter` 设为 `false` 可以隐藏搜索框，隐藏后列表显示全部未标 `disabled` 的选项。插件的对话框接口 `show(render, onClose)` 是替换当前内容，所以弹窗可以不关、原地更新 | `packages/tui/src/ui/dialog-select.tsx`、`packages/tui/src/plugin/api.tsx` |
 
 已知风险：
@@ -473,9 +473,9 @@ Chips 32 × Mult 2 = **64** · Score 64 / 300
 
 ```text
 ▼ Poker Hands
-  Flush        lv.3   65×7   (4)
-  Pair         lv.2   25×3  (12)
-  High Card    lv.1    5×1   (2)
+  Flush        lv.3   65 × 7   (4)
+  Pair         lv.2   25 × 3  (12)
+  High Card    lv.1    5 × 1   (2)
 ```
 
 ### 6.6 结算
@@ -537,13 +537,15 @@ Chips 32 × Mult 2 = **64** · Score 64 / 300
 
 | 命令 | 生效状态 | 作用 | 下一步 |
 |---|---|---|---|
-| `/jokers` | 对局中 | 打开 `Jokers` 列表弹窗，查看详情并直接移动顺序、售出 | `esc` 关闭 |
-| `/consumables` | 对局中 | 打开 `Consumables` 列表弹窗，查看详情并直接使用、售出 | `esc` 关闭 |
+| `/jokers` | 对局中且有 Joker | 打开 `Jokers` 列表弹窗，查看详情并直接移动顺序、售出 | `esc` 关闭 |
+| `/consumables` | 对局中且有消耗牌 | 打开 `Consumables` 列表弹窗，查看详情并直接使用、售出 | `esc` 关闭 |
 | `/status` | 对局中 | 打开只读总览对话框（Deck / Stake / Ante / Money / 剩余牌库 / Vouchers） | `esc` 关闭 |
 | `/endless` | Victory | 进入无尽模式（Ante 9+，每 8 个 Ante 扩展一次上限） | 照常自动结算并进入商店 |
-| `/buy <序号>` | Shop | 购买对应序号的商品，可以写多个；不带序号时打开购买面板 | 原地更新商店气泡；买下卡包时打开开卡包弹窗 |
+| `/buy <序号>` | Shop 且货架有未售商品 | 购买对应序号的商品，可以写多个；不带序号时打开购买面板 | 原地更新商店气泡；买下卡包时打开开卡包弹窗 |
 | `/reroll` | Shop | 重掷商店的 Cards 分组 | 原地更新商店气泡 |
-| `/next` | Shop | 离开商店，进入下一个 Blind select | 打开盲注弹窗 |
+| `/next` | Shop 或 Blind select | 离开商店进入下一个 Blind select；在 Blind select 时重新打开盲注弹窗 | 打开盲注弹窗 |
+
+命令按当前对局状态显示：当前阶段用不上的命令不会出现在斜杠补全和命令面板里，避免触发后只得到一条警告。判定集中在 `commands.ts` 的 `canRunCommand`。
 
 ### 7.1 商店（Shop）
 

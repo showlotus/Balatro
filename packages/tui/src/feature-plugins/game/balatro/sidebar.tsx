@@ -5,6 +5,30 @@ import { handColor, moneyColor } from "./colors"
 import { activeSessionID } from "./session"
 import { balatroStore, jokerStatus } from "./store"
 
+/**
+ * Columns the Poker Hands block can draw in: the sidebar is 46 wide with 2
+ * padding on each side, 1 reserved for the scrollbar and 2 for the section
+ * indent.
+ */
+const HAND_TEXT_WIDTH = 39
+
+/** Compact number for the narrow sidebar: 1.2K / 3.4M rather than 1,234. */
+function compactNumber(value: number): string {
+  const rounded = Math.round(value)
+  const abs = Math.abs(rounded)
+  if (abs < 10_000) return String(rounded)
+  const units: [number, string][] = [
+    [1_000_000_000, "B"],
+    [1_000_000, "M"],
+    [1_000, "K"],
+  ]
+  const [scale, suffix] = units.find(([amount]) => abs >= amount)!
+  const scaled = rounded / scale
+  const digits = Math.abs(scaled) >= 100 ? 0 : Math.abs(scaled) >= 10 ? 1 : 2
+  const text = scaled.toFixed(digits).replace(/\.?0+$/, "")
+  return `${text}${suffix}`
+}
+
 export function BalatroSidebar(props: { sessionID: string }) {
   const theme = useTheme()
   const newDesigns = useNewDesigns()
@@ -16,14 +40,24 @@ export function BalatroSidebar(props: { sessionID: string }) {
 
   const handColumns = createMemo(() => {
     const hands = state.pokerHands
-    return {
-      level: Math.max(0, ...hands.map((hand) => `Lv.${hand.level}`.length)),
-      name: Math.max(0, ...hands.map((hand) => hand.name.length)),
-      chips: Math.max(0, ...hands.map((hand) => String(hand.chips).length)),
-      mult: Math.max(0, ...hands.map((hand) => String(hand.mult).length)),
-      played: Math.max(0, ...hands.map((hand) => `(${hand.played})`.length)),
-    }
+    const level = Math.max(0, ...hands.map((hand) => `Lv.${hand.level}`.length))
+    const chips = Math.max(0, ...hands.map((hand) => compactNumber(hand.chips).length))
+    const mult = Math.max(0, ...hands.map((hand) => compactNumber(hand.mult).length))
+    const played = Math.max(0, ...hands.map((hand) => `(${compactNumber(hand.played)})`.length))
+    // "• " + level + " " + name + " " + chips + " × " + mult + " " + played.
+    // Chips are right-aligned so they end flush against " × ", Mult is
+    // left-aligned so it starts right after it, and the play count is
+    // right-aligned at the edge.
+    const fixed = 2 + level + 1 + 1 + chips + 3 + mult + 1 + played
+    // The name column takes whatever is left so Chips, Mult and the play count
+    // always end flush with the right edge.
+    const name = Math.max(1, HAND_TEXT_WIDTH - fixed)
+    return { level, name, chips, mult, played }
   })
+
+  /** Shortens a hand name that would push the row past the sidebar width. */
+  const fitName = (name: string, width: number) =>
+    name.length <= width ? name : `${name.slice(0, Math.max(1, width - 1))}…`
 
   return (
     <Show when={activeSessionID() === props.sessionID && balatroStore.isActive()}>
@@ -140,7 +174,7 @@ export function BalatroSidebar(props: { sessionID: string }) {
                   return (
                     <text fg={theme.text.muted} wrapMode="none">
                       <span style={{ fg: handColor(theme, hand.name, newDesigns()) ?? theme.text.muted }}>{"• "}</span>
-                      {`${`Lv.${hand.level}`.padEnd(columns.level)} ${hand.name.padEnd(columns.name)} ${String(hand.chips).padStart(columns.chips)} × ${String(hand.mult).padStart(columns.mult)}  ${`(${hand.played})`.padStart(columns.played)}`}
+                      {`${`Lv.${hand.level}`.padEnd(columns.level)} ${fitName(hand.name, columns.name).padEnd(columns.name)} ${compactNumber(hand.chips).padStart(columns.chips)} × ${compactNumber(hand.mult).padEnd(columns.mult)} ${`(${compactNumber(hand.played)})`.padStart(columns.played)}`}
                     </text>
                   )
                 }}

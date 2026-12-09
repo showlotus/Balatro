@@ -179,9 +179,9 @@ export function BalatroPromptInfo() {
 
   const line = () => {
     const current = hint()
-    if (current) return { node: withMoney(current.text ?? ""), error: current.error, strong: true }
+    if (current) return { node: withMoney(current.text ?? ""), error: current.error }
     const summary = round()
-    if (summary) return { node: withStats(summary), error: false, strong: false }
+    if (summary) return { node: withStats(summary), error: false }
     return undefined
   }
 
@@ -219,13 +219,7 @@ export function BalatroPromptInfo() {
         <text
           flexShrink={0}
           wrapMode="none"
-          fg={
-            current().error
-              ? theme.text.feedback.warning.base
-              : current().strong
-                ? theme.text.base
-                : theme.text.muted
-          }
+          fg={current().error ? theme.text.feedback.warning.base : theme.text.muted}
         >
           {current().node}
         </text>

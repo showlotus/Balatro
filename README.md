@@ -64,10 +64,13 @@ command opens the game menu at any time.
 | `/blinds` | Active run | View the blinds for the current Ante |
 | `/buy` | Shop | Open the item selector |
 | `/reroll` | Shop | Reroll the shop |
-| `/next` | Shop / Blind select | Leave the shop or choose the next blind |
-| `/jokers` | Active run | Reorder or sell Jokers |
-| `/consumables` | Active run | Use or sell consumables |
+| `/next` | Shop / Blind select | Leave the shop, or reopen the blind dialog while choosing |
+| `/jokers` | Active run, with at least one Joker | Reorder or sell Jokers |
+| `/consumables` | Active run, with at least one consumable | Use or sell consumables |
 | `/status` | Active run | View deck, stake, Ante, money, remaining cards, and vouchers |
+| `/endless` | Victory | Carry the won run into Endless Mode |
+
+Commands that cannot act in the current state are hidden from slash completion and the command palette, so only usable entries are offered.
 
 ### Controls
 

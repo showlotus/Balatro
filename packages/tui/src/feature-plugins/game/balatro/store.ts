@@ -1552,6 +1552,30 @@ function perCardJokerBonus(card: PlayingCard, rules: HandRules) {
   return { chips, mult, sources }
 }
 
+/** Permanent card edits a Joker requests during scoring. */
+interface PlayCardChanges {
+  /** Extra Chips added to a card id, from Hiker. */
+  chips: Map<string, number>
+  /** Replacement Enhancement for a card id; `undefined` strips it (Vampire). */
+  enhancements: Map<string, string | undefined>
+}
+
+/** Applies a scored play's permanent card edits to the live card and the deck copy. */
+function commitCardChanges(draft: BalatroState, changes: PlayCardChanges) {
+  if (changes.chips.size === 0 && changes.enhancements.size === 0) return
+  const apply = (card: PlayingCard) => {
+    const extra = changes.chips.get(card.id)
+    if (extra) card.chips += extra
+    if (changes.enhancements.has(card.id)) {
+      card.enhancement = changes.enhancements.get(card.id)
+      syncCardEffects(card)
+    }
+  }
+  for (const card of draft.hand) apply(card)
+  for (const card of draft.fullDeck) apply(card)
+}
+
+/** Scores a play without touching run state; the caller commits `pending`. */
 function scorePlayed(played: PlayingCard[], heldCards: PlayingCard[] = [], boss?: BossEffect) {
   const rules = handRules()
   const hand = evaluateMockHand(played)
@@ -1560,6 +1584,8 @@ function scorePlayed(played: PlayingCard[], heldCards: PlayingCard[] = [], boss?
   const scoring = scoringCards(played, rules)
   const steps: { source: string; chips: number; mult: number; detail: string }[] = []
   let luckyDollars = 0
+  // Permanent card edits a Joker wants to make, applied by the caller.
+  const pending: PlayCardChanges = { chips: new Map(), enhancements: new Map() }
 
   // Retrigger sources gathered once so every played card can consult them.
   const effects = state.jokers.map((joker, index) => ({ joker, effect: resolvedEffect(joker, index) }))
@@ -1902,43 +1928,32 @@ function scorePlayed(played: PlayingCard[], heldCards: PlayingCard[] = [], boss?
       case "money-on-boss-trigger":
         if (boss && boss.kind !== "extra-large") luckyDollars += effect.dollars
         break
+      // Card-mutating Jokers record their edits for the caller to commit inside
+      // the state update; previews simply drop them.
       case "hiker":
         for (const card of scoring) {
-          card.chips += effect.chips
-          const inDeck = state.fullDeck.find((entry) => entry.id === card.id)
-          if (inDeck) inDeck.chips += effect.chips
+          pending.chips.set(card.id, (pending.chips.get(card.id) ?? 0) + effect.chips)
         }
         break
       case "midas-mask":
         for (const card of scoring) {
           if (!isFaceCard(card, rules)) continue
-          if (!card.enhancement) {
-            card.enhancement = "Gold"
-            syncCardEffects(card)
-            const inDeck = state.fullDeck.find((entry) => entry.id === card.id)
-            if (inDeck) {
-              inDeck.enhancement = "Gold"
-              syncCardEffects(inDeck)
-            }
-          }
+          if (pending.enhancements.has(card.id)) continue
+          pending.enhancements.set(card.id, "Gold")
         }
         break
       case "xmult-vampire": {
         let enhanced = 0
         for (const card of scoring) {
-          if (!card.enhancement) continue
+          const next = pending.enhancements.get(card.id) ?? card.enhancement
+          if (!next) continue
           enhanced += 1
-          card.enhancement = undefined
-          syncCardEffects(card)
-          const inDeck = state.fullDeck.find((entry) => entry.id === card.id)
-          if (inDeck) {
-            inDeck.enhancement = undefined
-            syncCardEffects(inDeck)
-          }
+          pending.enhancements.set(card.id, undefined)
         }
         if (enhanced > 0) {
-          joker.xScaling = (joker.xScaling ?? 1) + effect.perCard * enhanced
-          xMult = joker.xScaling
+          const scaled2 = (joker.xScaling ?? 1) + effect.perCard * enhanced
+          joker.xScaling = scaled2
+          xMult = scaled2
         }
         break
       }
@@ -2019,6 +2034,7 @@ function scorePlayed(played: PlayingCard[], heldCards: PlayingCard[] = [], boss?
     gained,
     luckyDollars,
     steps,
+    pending,
   }
 }
 
@@ -3218,6 +3234,8 @@ export const balatroStore = {
           if (!planet) break
           draft.consumables.push({ ...planet, id: `${planet.id}-blue-${Date.now()}-${i}` })
         }
+        // Permanent card edits from Hiker / Midas Mask / Vampire.
+        commitCardChanges(draft, handEval.pending)
         // Growth Jokers update once per hand played.
         updateJokersOnHandPlayed(draft, handEval.name, played)
         // Seltzer retriggers for a limited number of hands, then disappears.

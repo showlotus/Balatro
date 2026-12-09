@@ -169,14 +169,22 @@ function formatEditorContext(selection: EditorSelection) {
   return `<system-update>${ranges.join("\n")} This may or may not be relevant to the current task.</system-update>\n`
 }
 
+/**
+ * Resolves the slash command a prompt submits. Commands declaring `arguments`
+ * always win. A command without arguments still matches when submitted bare,
+ * so typing `/status` and pressing enter runs it instead of reporting an
+ * unknown command. Completion keeps its own behaviour: argument commands fill
+ * the name in, plain commands run on select.
+ */
 function argumentSlash(input: string, commands: readonly KeymapCommand[]) {
   const head = parseSlashHead(input, /\s/)
   if (!head) return
-  const command = commands.find(
-    (command) =>
-      command.slash?.arguments &&
-      (command.slash.name === head.name || command.slash.aliases?.includes(head.name) === true),
-  )
+  const matches = (command: KeymapCommand) =>
+    command.slash?.name === head.name || command.slash?.aliases?.includes(head.name) === true
+  const command =
+    commands.find((command) => command.slash?.arguments && matches(command)) ??
+    // Only a bare `/name` runs a plain command; extra words stay unknown.
+    (head.arguments.trim() === "" ? commands.find((command) => command.slash && matches(command)) : undefined)
   if (!command) return
   return { command, input: head.arguments }
 }

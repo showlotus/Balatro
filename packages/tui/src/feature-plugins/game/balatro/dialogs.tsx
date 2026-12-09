@@ -8,7 +8,7 @@ import { DialogHeader, DialogLayout, useDialog } from "../../../ui/dialog"
 import { DialogSelect, type DialogSelectOption } from "../../../ui/dialog-select"
 import { DECKS, STAKES } from "./data"
 import { moneyColor } from "./colors"
-import { formatNumber } from "./formatter"
+import { formatEffectTag, formatNumber } from "./formatter"
 import { balatroStore, cardLabel, jokerStatus } from "./store"
 
 function wrapLine(text: string, maxWidth: number): string[] {
@@ -414,7 +414,7 @@ export function createBalatroDialogs(context: Plugin.Context) {
           return {
             title: `${picked ? "●" : "○"} ${i + 1}. ${cardLabel(card)}`,
             value: card.id,
-            description: card.effects.length > 0 ? card.effects.join(" · ") : `+${card.chips} Chips`,
+            description: card.effects.length > 0 ? card.effects.map(formatEffectTag).join(" · ") : `+${card.chips} Chips`,
             onSelect: confirmTarget,
           }
         })

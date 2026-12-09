@@ -184,29 +184,41 @@ describe("hand-evaluation rules", () => {
 })
 
 describe("card-mutating Jokers", () => {
-  test("Hiker permanently adds Chips to the scored card", () => {
-    startPlaying({ hand: cards("KS KH") })
+  test("Hiker permanently adds Chips when the hand is actually played", async () => {
+    startPlaying({ hand: cards("KS KH"), target: 999_999, handsLeft: 4 })
     const state = snapshot()
     state.jokers = [joker("Hiker", { kind: "hiker", chips: 5 })]
     // The deck copy must share ids with the hand so the bump lands on both.
     state.fullDeck = state.hand.map((entry) => ({ ...entry }))
     balatroStore.restore(state)
     const before = balatroStore.state.fullDeck.map((entry) => entry.chips)
-    balatroStore.preview([1, 2], "play")
+    await balatroStore.playIndices([1, 2])
     const after = balatroStore.state.fullDeck.map((entry) => entry.chips)
     expect(after[0]).toBe(before[0]! + 5)
     expect(after[1]).toBe(before[1]! + 5)
   })
 
-  test("Midas Mask turns played face cards Gold", () => {
+  test("Hiker leaves the deck alone when only previewing", () => {
     startPlaying({ hand: cards("KS KH") })
     const state = snapshot()
-    state.jokers = [joker("Midas Mask", { kind: "midas-mask" })]
-    state.handsLeft = 3
+    state.jokers = [joker("Hiker", { kind: "hiker", chips: 5 })]
+    state.fullDeck = state.hand.map((entry) => ({ ...entry }))
     balatroStore.restore(state)
+    const before = balatroStore.state.fullDeck.map((entry) => entry.chips)
     balatroStore.preview([1, 2], "play")
-    const scored = balatroStore.state.hand.filter((entry) => entry.rank === "K")
-    expect(scored.every((entry) => entry.enhancement === "Gold")).toBe(true)
+    expect(balatroStore.state.fullDeck.map((entry) => entry.chips)).toEqual(before)
+  })
+
+  test("Midas Mask turns played face cards Gold", async () => {
+    startPlaying({ hand: cards("KS KH"), target: 999_999, handsLeft: 4 })
+    const state = snapshot()
+    state.jokers = [joker("Midas Mask", { kind: "midas-mask" })]
+    // Keep the played cards visible by leaving copies in the deck.
+    state.fullDeck = state.hand.map((entry) => ({ ...entry }))
+    balatroStore.restore(state)
+    await balatroStore.playIndices([1, 2])
+    const gold = balatroStore.state.fullDeck.filter((entry) => entry.enhancement === "Gold")
+    expect(gold).toHaveLength(2)
   })
 })
 

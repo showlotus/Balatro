@@ -5,6 +5,7 @@ import { useClient } from "../../context/client"
 import { useData } from "../../context/data"
 import { useLocal } from "../../context/local"
 import { useToast } from "../../ui/toast"
+import { canRunCommand } from "./balatro/commands"
 import { createBalatroDialogs } from "./balatro/dialogs"
 import { activeSessionID, deletedSessions, setActiveSessionID } from "./balatro/session"
 import { BalatroSidebar } from "./balatro/sidebar"
@@ -22,6 +23,7 @@ const BALATRO_ALLOWED_COMMANDS = new Set([
   "theme.switch",
   "opencode.settings",
   "app.exit",
+  "open.menu",
 ])
 const BALATRO_DISABLED_COMMANDS = new Set([
   "model.list",
@@ -54,7 +56,6 @@ const BALATRO_DISABLED_COMMANDS = new Set([
   "session.child.first",
   "session.queued_prompts",
   "session.parent",
-  "open.menu",
   "session.cd",
   "session.move",
   "prompt.editor",
@@ -137,7 +138,7 @@ function BalatroSessionState(props: { context: Plugin.Context; sessionID: string
   createEffect(() => {
     if (!balatroStore.state.hasSave) return
     const deck = DECKS.find((entry) => entry.id === balatroStore.state.deckId)?.name ?? balatroStore.state.deckId
-    const title = `balatro · ${deck} · Ante ${balatroStore.state.ante}`
+    const title = `Balatro · ${deck} · Ante ${balatroStore.state.ante}`
     void props.context.client.session.update({ sessionID: props.sessionID, title }).catch(() => {})
   })
 
@@ -291,15 +292,9 @@ export default Plugin.define({
           return "existing"
         }
 
-        const inShop = () => {
-          if (balatroStore.state.animating) {
-            toast.show({ message: "Deal in progress", variant: "warning" })
-            return false
-          }
-          if (balatroStore.state.phase === "shop") return true
-          toast.show({ message: "Shop is not open", variant: "warning" })
-          return false
-        }
+        // Each command hides itself when the current state cannot act on it, so
+        // the palette and slash completion only offer usable entries.
+        const can = (id: string) => () => canRunCommand(id, balatroStore.state)
 
         context.keymap.layer(() => ({
           mode: "global",
@@ -311,6 +306,7 @@ export default Plugin.define({
               group: "Balatro",
               palette: true,
               slash: { name: "balatro" },
+              enabled: can("balatro.menu"),
               run() {
                 const state = ensureBalatroSession()
                 if (state !== "created") dialogs.openMenu()
@@ -323,11 +319,8 @@ export default Plugin.define({
               group: "Balatro",
               palette: true,
               slash: { name: "play", arguments: true },
+              enabled: can("balatro.play"),
               async run(input) {
-                if (balatroStore.state.phase !== "playing") {
-                  toast.show({ message: "Not currently in a blind", variant: "warning" })
-                  return
-                }
                 const indices = parseIndices(input, balatroStore.state.hand.length)
                 if (indices === undefined) {
                   toast.show({ message: "Open the card selector with /play", variant: "warning" })
@@ -350,8 +343,8 @@ export default Plugin.define({
               group: "Balatro",
               palette: true,
               slash: { name: "buy", arguments: true },
+              enabled: can("balatro.buy"),
               run(input) {
-                if (!inShop()) return
                 const indices = parseIndices(
                   input,
                   balatroStore.state.shopItems.filter((item) => !item.sold).length,
@@ -379,8 +372,8 @@ export default Plugin.define({
               group: "Balatro",
               palette: true,
               slash: { name: "reroll" },
+              enabled: can("balatro.reroll"),
               run() {
-                if (!inShop()) return
                 const res = balatroStore.rerollShop()
                 if (!res.ok) {
                   toast.show({ message: res.reason ?? "Cannot reroll", variant: "warning" })
@@ -394,8 +387,13 @@ export default Plugin.define({
               group: "Balatro",
               palette: true,
               slash: { name: "next" },
+              enabled: can("balatro.next"),
               run() {
-                if (!inShop()) return
+                // While choosing a blind there is nothing to advance; reopen the dialog.
+                if (balatroStore.state.phase === "blinds") {
+                  dialogs.openBlinds()
+                  return
+                }
                 balatroStore.nextRoundFromShop()
                 dialogs.openBlinds()
               },
@@ -407,11 +405,8 @@ export default Plugin.define({
               group: "Balatro",
               palette: true,
               slash: { name: "blinds" },
+              enabled: can("balatro.blinds"),
               run() {
-                if (!balatroStore.isActive()) {
-                  toast.show({ message: "No active balatro run", variant: "warning" })
-                  return
-                }
                 dialogs.openBlinds()
               },
             },
@@ -422,11 +417,8 @@ export default Plugin.define({
               group: "Balatro",
               palette: true,
               slash: { name: "discard", arguments: true },
+              enabled: can("balatro.discard"),
               async run(input) {
-                if (balatroStore.state.phase !== "playing") {
-                  toast.show({ message: "Not currently in a blind", variant: "warning" })
-                  return
-                }
                 const indices = parseIndices(input, balatroStore.state.hand.length)
                 if (indices === undefined) {
                   toast.show({ message: "Open the card selector with /discard", variant: "warning" })
@@ -449,11 +441,8 @@ export default Plugin.define({
               group: "Balatro",
               palette: true,
               slash: { name: "jokers" },
+              enabled: can("balatro.jokers"),
               run() {
-                if (!balatroStore.isActive()) {
-                  toast.show({ message: "No active balatro run", variant: "warning" })
-                  return
-                }
                 dialogs.openJokers()
               },
             },
@@ -464,11 +453,8 @@ export default Plugin.define({
               group: "Balatro",
               palette: true,
               slash: { name: "consumables" },
+              enabled: can("balatro.consumables"),
               run() {
-                if (!balatroStore.isActive()) {
-                  toast.show({ message: "No active balatro run", variant: "warning" })
-                  return
-                }
                 dialogs.openConsumables()
               },
             },
@@ -479,6 +465,7 @@ export default Plugin.define({
               group: "Balatro",
               palette: true,
               slash: { name: "endless" },
+              enabled: can("balatro.endless"),
               run() {
                 const res = balatroStore.endlessMode()
                 if (!res.ok) {
@@ -495,11 +482,8 @@ export default Plugin.define({
               group: "Balatro",
               palette: true,
               slash: { name: "status" },
+              enabled: can("balatro.status"),
               run() {
-                if (!balatroStore.isActive()) {
-                  toast.show({ message: "No active balatro run", variant: "warning" })
-                  return
-                }
                 dialogs.openStatus()
               },
             },
@@ -508,10 +492,7 @@ export default Plugin.define({
               title: "Balatro Toggle Sort",
               group: "Balatro",
               bind: "shift+tab",
-              enabled: () =>
-                balatroStore.state.phase === "playing" &&
-                !balatroStore.state.cardSelect &&
-                !balatroStore.state.animating,
+              enabled: can("balatro.sort"),
               run() {
                 balatroStore.toggleSortMode()
               },

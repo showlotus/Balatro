@@ -957,7 +957,7 @@ function playingCardShopItem(card: PlayingCard, seed: number, index: number): Sh
     section: "card",
     kind: "playing_card",
     name: `${card.rank}${SUIT_SYMBOL[card.suit]}${tags ? ` [${tags}]` : ""}`,
-    description: card.effects.length > 0 ? card.effects.map((tag) => `${tag.type} ${tag.short}`).join(" · ") : `+${card.chips} Chips`,
+    description: card.effects.length > 0 ? card.effects.map(effectLabel).join(" · ") : `+${card.chips} Chips`,
     price: 6,
     playingCard: card,
   }
@@ -1101,6 +1101,20 @@ export function syncCardEffects(card: PlayingCard): PlayingCard {
   return card
 }
 
+/**
+ * Renders one effect tag as `◆ Bonus +30c`. Mirrors `formatEffectTag` in
+ * formatter.ts; kept local because that module already imports this one.
+ */
+function effectLabel(tag: CardEffectTag): string {
+  const symbol: Record<CardEffectTag["type"], string> = {
+    enhancement: "◆",
+    edition: "✦",
+    seal: "◉",
+    debuff: "▽",
+  }
+  return `${symbol[tag.type]} ${tag.short}`
+}
+
 let packCardSeq = 1
 
 function rollStandardCard(): PlayingCard {
@@ -1200,7 +1214,7 @@ function createStandardPackOptions(count: number): PackOption[] {
       id: card.id,
       name: `${card.rank}${SUIT_SYMBOL[card.suit]}${tags ? ` [${tags}]` : ""}`,
       kind: "playing_card" as const,
-      description: card.effects.length > 0 ? card.effects.join(" · ") : `+${card.chips} Chips`,
+      description: card.effects.length > 0 ? card.effects.map(effectLabel).join(" · ") : `+${card.chips} Chips`,
       playingCard: card,
     }
   })
