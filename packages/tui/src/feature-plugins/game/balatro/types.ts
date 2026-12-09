@@ -44,28 +44,85 @@ export type JokerEffect =
   | { kind: "face-mult"; value: number }
   | { kind: "face-chips"; value: number }
   | { kind: "rank-chips-mult"; ranks: Rank[]; chips: number; mult: number }
-  // Scales with game state rather than the played hand.
+  // Hand-conditional multipliers: The Duo / Trio / Family / Order / Tribe.
+  | { kind: "xmult-hand"; hand: string; value: number }
+  // Blackboard: X Mult while every card held in hand is one of these suits.
+  | { kind: "xmult-held-suits"; suits: Suit[]; value: number }
+  // Triboulet: every played King or Queen multiplies Mult.
+  | { kind: "xmult-played-rank"; ranks: Rank[]; value: number }
+  // Ancient Joker / The Idol: the tracked suit (and rank) changes each round.
+  | { kind: "suit-xmult"; value: number }
+  | { kind: "rank-suit-xmult"; value: number }
+  // Run-state multipliers.
+  | { kind: "xmult-per-skip"; perSkip: number }
+  | { kind: "mult-at-zero-discards"; value: number }
+  | { kind: "xmult-per-uncommon"; value: number }
+  | { kind: "xmult-club-and-other"; value: number }
+  | { kind: "xmult-interval"; every: number; value: number }
+  | { kind: "random-mult"; max: number }
+  // Chips tied to the current round, the draw pile or the whole owned deck.
   | { kind: "discards-chips"; perDiscard: number }
   | { kind: "deck-chips"; perCard: number }
+  | { kind: "deck-stone-chips"; perCard: number }
+  | { kind: "deck-steel-xmult"; perCard: number }
+  | { kind: "deck-erosion-mult"; threshold: number; perCard: number }
+  | { kind: "deck-enhanced-xmult"; threshold: number; value: number }
   // Held-card triggers.
   | { kind: "held-king-xmult"; value: number }
-  // Growth effects: the Joker stores a counter in `scaling` that changes as the run plays.
+  // Growth effects: the Joker stores counters in `scaling` / `xScaling`.
   | { kind: "growth-on-hand"; perPlay: number; label?: string }
   | { kind: "growth-on-discard"; perDiscard: number; label?: string }
   | { kind: "growth-on-skip"; perSkip: number; label?: string }
+  | { kind: "mult-decay-per-round"; start: number; decay: number }
+  | { kind: "xmult-decay-per-discard"; start: number; decay: number }
+  | { kind: "mult-growth-hand-discard"; onHand: number; onDiscard: number }
+  | { kind: "mult-growth-no-face"; perHand: number }
+  | { kind: "xmult-growth-per-card"; perCard: number }
+  | { kind: "xmult-per-sold"; perSold: number }
+  | { kind: "xmult-per-discards"; every: number; value: number }
+  | { kind: "xmult-per-jack"; perJack: number }
+  | { kind: "chips-growth-hand"; hand: string; perPlay: number }
+  | { kind: "chips-growth-rank"; rank: Rank; perPlay: number }
+  | { kind: "chips-growth-suit-discard"; perCard: number }
+  | { kind: "mult-growth-hand"; hand: string; perPlay: number }
+  | { kind: "mult-per-reroll"; perReroll: number }
+  | { kind: "obelisk"; perHand: number }
+  | { kind: "xmult-vampire"; perCard: number }
+  | { kind: "xmult-destroyed-face"; perCard: number }
+  // Retriggers: scoring reads these from the Joker's effect kind.
+  | { kind: "retrigger-final-hand" }
+  | { kind: "retrigger-face" }
+  | { kind: "retrigger-low-rank" }
+  | { kind: "retrigger-first"; count: number }
+  | { kind: "retrigger-held" }
+  | { kind: "retrigger-plays"; count: number }
   // Copy effects: use the effect of the Joker next to this one.
   | { kind: "copy-left" }
   | { kind: "copy-right" }
-  // Money-doubling and money-per-X Jokers.
+  // Money and end-of-round payouts.
   | { kind: "money-per-round"; value: number }
+  | { kind: "money-per-round-scaling"; base: number; increase: number }
+  | { kind: "money-per-planet"; value: number }
+  | { kind: "interest-per-5"; value: number }
+  | { kind: "money-per-discard-left"; value: number }
   | { kind: "money-per-gold-card"; value: number }
   | { kind: "money-mult"; perDollar: number }
   | { kind: "money-chips"; perDollar: number }
-  // Economy scaling: Mult/ Chips tied to the current balance.
+  | { kind: "money-held-face-chance"; dollars: number; odds: number }
+  | { kind: "money-face-chance"; dollars: number; odds: number }
+  | { kind: "chance-tarot-rank"; rank: Rank; odds: number }
+  | { kind: "money-hand-match"; dollars: number }
+  | { kind: "chance-level-hand"; odds: number }
+  | { kind: "money-discard-rank"; dollars: number }
+  | { kind: "money-on-boss-trigger"; dollars: number }
+  | { kind: "chance-destroy-self"; odds: number }
   | { kind: "round-money"; value: number }
   // Hand-size and discard modifiers held passively.
   | { kind: "hand-size"; amount: number }
   | { kind: "discards-per-round"; amount: number }
+  | { kind: "stat-mods"; handSize?: number; hands?: number; discards?: number; jokerSlots?: number }
+  | { kind: "hand-size-decay"; start: number; decay: number }
+  | { kind: "chips-with-hand-size"; chips: number; handSize: number }
   // Final-hand and single-trigger effects.
   | { kind: "final-hand-xmult"; value: number }
   | { kind: "first-face-xmult"; value: number }
@@ -76,17 +133,47 @@ export type JokerEffect =
   | { kind: "repeat-hand-xmult"; value: number }
   | { kind: "joker-sell-mult" }
   | { kind: "hand-played-count-mult" }
+  // Cards that permanently change while scoring.
+  | { kind: "hiker"; chips: number }
+  | { kind: "midas-mask" }
+  | { kind: "flat-mult-chance-destroy"; value: number; odds: number }
+  // First-hand and first-discard triggers.
+  | { kind: "dna" }
+  | { kind: "sixth-sense" }
+  | { kind: "trading-card" }
+  | { kind: "vagabond" }
+  | { kind: "superposition" }
+  // Hand-evaluation and scoring-rule modifiers.
+  | { kind: "four-fingers" }
+  | { kind: "shortcut" }
+  | { kind: "smeared" }
+  | { kind: "all-cards-face" }
+  | { kind: "splash" }
+  | { kind: "double-probabilities" }
+  | { kind: "allow-duplicates" }
+  // Shop and Boss utilities.
+  | { kind: "free-planets" }
+  | { kind: "one-free-reroll" }
+  | { kind: "disable-boss" }
+  | { kind: "disable-boss-on-sell" }
+  | { kind: "create-tag-on-sell"; tag: string }
+  | { kind: "duplicate-on-sell" }
+  | { kind: "prevent-death" }
+  | { kind: "passive" }
 
-/**
- * Passive triggers that fire outside of scoring. Each Joker may carry several;
+/** Passive triggers that fire outside of scoring. Each Joker may carry several;
  * `store.ts` calls them at the matching point in the run.
  */
 export type JokerHook =
   /** Fires when a Blind is selected, before the hand is dealt. */
   | { on: "blind-select"; kind: "gain-hands"; amount: number; loseDiscards?: boolean }
-  | { on: "blind-select"; kind: "create-joker"; count: number }
+  | { on: "blind-select"; kind: "create-joker"; count: number; rarity?: "Common" | "Uncommon" }
   | { on: "blind-select"; kind: "create-tarot" }
   | { on: "blind-select"; kind: "destroy-right"; gainMult: number }
+  | { on: "blind-select"; kind: "add-stone" }
+  | { on: "blind-select"; kind: "add-sealed-card" }
+  | { on: "blind-select"; kind: "gain-xmult-destroy-random"; amount: number }
+  | { on: "blind-select"; kind: "transfer-edition-to-right" }
   /** Fires at the end of a round, after cash out. */
   | { on: "round-end"; kind: "gain-money"; amount: number }
   | { on: "round-end"; kind: "gain-money-per-rank"; rank: Rank; amount: number }
@@ -94,13 +181,45 @@ export type JokerHook =
   | { on: "round-end"; kind: "grow-all-sell-value"; amount: number }
   /** Fires when a Booster Pack is skipped. */
   | { on: "pack-skip"; kind: "grow-mult"; amount: number }
+  /** Fires when a Booster Pack is opened, before choosing. */
+  | { on: "pack-open"; kind: "chance-tarot"; odds: number }
   /** Fires when a consumable is used. */
   | { on: "consumable-used"; kind: "grow-mult"; amount: number }
   | { on: "consumable-used"; kind: "grow-xmult"; amount: number }
   /** Fires when a playing card is destroyed. */
   | { on: "card-destroyed"; kind: "grow-xmult"; amount: number }
+  | { on: "card-destroyed"; kind: "add-xmult"; amount: number; faceOnly?: boolean }
   /** Fires when a card with a specific enhancement scores. */
   | { on: "gold-card-scored"; kind: "gain-money"; amount: number }
+  /** Fires when a hand is played, after scoring. */
+  | { on: "hand-played"; kind: "chance-level-hand"; odds: number }
+  | { on: "hand-played"; kind: "create-spectral-if-straight-flush" }
+  /** Fires when cards are discarded, after the draw. */
+  | { on: "discard"; kind: "grow-mult"; amount: number }
+  | { on: "discard"; kind: "gain-money"; amount: number }
+  | { on: "discard"; kind: "level-discarded-hand" }
+  | { on: "discard"; kind: "money-if-faces"; faces: number; dollars: number; oncePerRound?: boolean }
+  /** Fires when the shop is left (Perkeo). */
+  | { on: "shop-exit"; kind: "negative-consumable" }
+  /** Fires when a Joker is sold. */
+  | { on: "joker-sold"; kind: "copy-self" }
+  /** Fires after the shop is rerolled. */
+  | { on: "shop-reroll"; kind: "grow-mult"; amount: number }
+
+/** Scoring rules granted by Jokers (Four Fingers, Shortcut, Smeared, Pareidolia, Splash). */
+export interface HandRules {
+  fourFingers: boolean
+  shortcut: boolean
+  smeared: boolean
+  pareidolia: boolean
+  splash: boolean
+}
+
+/** The hand type plus the exact cards that score for it. */
+export interface HandParts {
+  name: string
+  scoring: PlayingCard[]
+}
 
 export interface JokerCard {
   id: string
@@ -117,6 +236,20 @@ export interface JokerCard {
   xScaling?: number
   /** Passive triggers that fire at specific points in the run. */
   hooks?: JokerHook[]
+  /** Ancient Joker / Castle: the suit this Joker currently tracks. */
+  trackedSuit?: Suit
+  /** The Idol / Mail-In Rebate: the rank this Joker currently tracks. */
+  trackedRank?: Rank
+  /** To Do List: the poker hand this Joker pays for. */
+  trackedHand?: string
+  /** Black Stake+: Eternal Jokers cannot be sold or destroyed. */
+  eternal?: boolean
+  /** Orange Stake+: Perishable Jokers are debuffed after 5 rounds. */
+  perishable?: boolean
+  /** Gold Stake+: Rental Jokers cost $3 at the end of every round. */
+  rental?: boolean
+  /** Rounds the Joker has been held, used by Rental and Invisible Joker. */
+  roundsHeld?: number
 }
 
 // Tarot and Planet cards both act on the run, so one union covers both.
@@ -250,10 +383,20 @@ export type BossEffect =
   | { kind: "halve-base" }
   // Round setup changes.
   | { kind: "hand-size"; amount: number }
+  // Draw-count and hand-size variants that read naturally in a terminal.
+  | { kind: "draw-three" }
+  | { kind: "faces-down" }
+  | { kind: "ox" }
+  | { kind: "pillar" }
+  | { kind: "joker-disabled" }
+  | { kind: "joker-flip" }
+  | { kind: "forced-select" }
   | { kind: "zero-discards" }
   | { kind: "discard-random"; count: number }
   | { kind: "money-per-card"; amount: number }
   | { kind: "delevel-hand" }
+  /** Verdant Leaf / Amber Acorn track a one-off condition cleared by selling. */
+  | { kind: "clear-by-sell" }
   // Target scaling only.
   | { kind: "extra-large"; multiplier: number }
 
@@ -371,7 +514,10 @@ export interface BalatroState {
   blinds: BlindInfo[]
   currentBlindIndex: number
   hand: PlayingCard[]
+  /** The draw pile for the current Blind; rebuilt from `fullDeck` on each Blind. */
   deckRemaining: PlayingCard[]
+  /** Every card the run owns, including cards in hand or already played this round. */
+  fullDeck: PlayingCard[]
   jokers: JokerCard[]
   consumables: ConsumableCard[]
   tags: TagItem[]
@@ -379,6 +525,17 @@ export interface BalatroState {
   skips: number
   unusedDiscards: number
   handsPlayed: number
+  /** Cards discarded this run (Yorick) and this round (Hit the Road). */
+  discardsUsed: number
+  jacksDiscarded: number
+  /** Unique Planet names used this run, for Satellite. */
+  planetsUsed: string[]
+  /** True while Luchador / Chicot suppresses the current Boss Blind. */
+  bossDisabled: boolean
+  /** True after Mr. Bones absorbs a losing hand this round. */
+  mrBonesUsed: boolean
+  /** Invisible Joker / Rocket style per-round bookkeeping. */
+  roundsSinceShop: number
   /** One-shot shop modifiers set by Tags when they are picked up. */
   rerollFree: boolean
   shopFree: boolean

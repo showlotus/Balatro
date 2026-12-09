@@ -285,6 +285,19 @@ export const BOSS_POOL: { name: string; description: string; effect: BossEffect 
   { name: "The Water", description: "Start with 0 discards", effect: { kind: "zero-discards" } },
   { name: "The Tooth", description: "Lose $1 per card played", effect: { kind: "money-per-card", amount: -1 } },
   { name: "The Arm", description: "Decrease level of played poker hand", effect: { kind: "delevel-hand" } },
+  // Blind effects that still work in a text UI: they alter drawing, scoring or Jokers.
+  { name: "The Fish", description: "Cards drawn are face down after each hand played (-1 hand size)", effect: { kind: "hand-size", amount: -1 } },
+  { name: "The House", description: "First hand is drawn face down (-2 hand size)", effect: { kind: "hand-size", amount: -2 } },
+  { name: "The Mark", description: "All face cards are debuffed", effect: { kind: "debuff-face" } },
+  { name: "The Ox", description: "Playing your most played hand sets money to $0", effect: { kind: "ox" } },
+  { name: "The Pillar", description: "Cards played earlier this Ante are debuffed (-1 hand)", effect: { kind: "limit-hands", count: 3 } },
+  { name: "The Serpent", description: "After Play or Discard, always draw 3 cards (hand size 3)", effect: { kind: "draw-three" } },
+  { name: "The Wheel", description: "1 in 7 cards are drawn face down (hand size 6)", effect: { kind: "hand-size", amount: -2 } },
+  { name: "Amber Acorn", description: "Flips and shuffles all Joker cards (Joker order is shuffled)", effect: { kind: "joker-flip" } },
+  { name: "Cerulean Bell", description: "Forces 1 card to always be selected", effect: { kind: "forced-select" } },
+  { name: "Crimson Heart", description: "One random Joker is disabled each hand", effect: { kind: "joker-disabled" } },
+  { name: "Verdant Leaf", description: "All cards debuffed until 1 Joker is sold", effect: { kind: "clear-by-sell" } },
+  { name: "Violet Vessel", description: "Very large blind", effect: { kind: "extra-large", multiplier: 3 } },
 ]
 
 // All 22 Tarots plus the 9 Planet cards, with the effects they apply.
@@ -620,8 +633,8 @@ export const JOKER_POOL: {
     effect: { kind: "suit-chips", suit: "H", value: 50 },
   },
   // Growth Jokers: their counter rises as the run plays out.
-  { name: "Green Joker", rarity: "Common", cost: 4, description: "+1 Mult per hand played, -1 per discard", effect: { kind: "growth-on-hand", perPlay: 1 } },
-  { name: "Ride the Bus", rarity: "Common", cost: 6, description: "+1 Mult per consecutive hand without a face card", effect: { kind: "growth-on-hand", perPlay: 1 } },
+  { name: "Green Joker", rarity: "Common", cost: 4, description: "+1 Mult per hand played, -1 per discard", effect: { kind: "mult-growth-hand-discard", onHand: 1, onDiscard: -1 } },
+  { name: "Ride the Bus", rarity: "Common", cost: 6, description: "+1 Mult per consecutive hand without a face card", effect: { kind: "mult-growth-no-face", perHand: 1 } },
   { name: "Ice Cream", rarity: "Common", cost: 5, description: "+5 Chips per hand played", effect: { kind: "growth-on-hand", perPlay: 5 } },
   { name: "Red Card", rarity: "Common", cost: 5, description: "+3 Mult per skipped Booster Pack", effect: { kind: "growth-on-skip", perSkip: 3 } },
   { name: "Lucky Cat", rarity: "Uncommon", cost: 6, description: "+1 Mult per Lucky Card trigger", effect: { kind: "growth-on-discard", perDiscard: 1 } },
@@ -734,6 +747,100 @@ export const JOKER_POOL: {
     effect: { kind: "xmult", value: 1 },
     hooks: [{ on: "card-destroyed", kind: "grow-xmult", amount: 1.75 }],
   },
+
+  // ---- Batch 8: hand-conditional x-Mult and deck-wide passives ----
+  { name: "The Duo", rarity: "Rare", cost: 8, description: "X2 Mult if played hand contains a Pair", effect: { kind: "xmult-hand", hand: "Pair", value: 2 } },
+  { name: "The Trio", rarity: "Rare", cost: 8, description: "X3 Mult if played hand contains Three of a Kind", effect: { kind: "xmult-hand", hand: "Three of a Kind", value: 3 } },
+  { name: "The Family", rarity: "Rare", cost: 8, description: "X4 Mult if played hand contains Four of a Kind", effect: { kind: "xmult-hand", hand: "Four of a Kind", value: 4 } },
+  { name: "The Order", rarity: "Rare", cost: 8, description: "X3 Mult if played hand contains a Straight", effect: { kind: "xmult-hand", hand: "Straight", value: 3 } },
+  { name: "The Tribe", rarity: "Rare", cost: 8, description: "X2 Mult if played hand contains a Flush", effect: { kind: "xmult-hand", hand: "Flush", value: 2 } },
+  { name: "Blackboard", rarity: "Uncommon", cost: 6, description: "X3 Mult if all cards held in hand are Spades or Clubs", effect: { kind: "xmult-held-suits", suits: ["S", "C"], value: 3 } },
+  { name: "Triboulet", rarity: "Legendary", cost: 20, description: "Played Kings and Queens each give X2 Mult when scored", effect: { kind: "xmult-played-rank", ranks: ["K", "Q"], value: 2 } },
+  { name: "Seeing Double", rarity: "Uncommon", cost: 6, description: "X2 Mult if played hand has a scoring Club card and a scoring card of another suit", effect: { kind: "xmult-club-and-other", value: 2 } },
+  { name: "Driver's License", rarity: "Rare", cost: 7, description: "X3 Mult if you have at least 16 Enhanced cards in your full deck", effect: { kind: "deck-enhanced-xmult", threshold: 16, value: 3 } },
+  { name: "Stone Joker", rarity: "Uncommon", cost: 6, description: "Gives +25 Chips for each Stone Card in your full deck", effect: { kind: "deck-stone-chips", perCard: 25 } },
+  { name: "Steel Joker", rarity: "Uncommon", cost: 7, description: "Gives X0.2 Mult for each Steel Card in your full deck", effect: { kind: "deck-steel-xmult", perCard: 0.2 } },
+  { name: "Erosion", rarity: "Uncommon", cost: 6, description: "+4 Mult for each card below 52 in your full deck", effect: { kind: "deck-erosion-mult", threshold: 52, perCard: 4 } },
+  { name: "Mystic Summit", rarity: "Common", cost: 5, description: "+15 Mult when 0 discards remain", effect: { kind: "mult-at-zero-discards", value: 15 } },
+  { name: "Throwback", rarity: "Uncommon", cost: 6, description: "X0.25 Mult for each Blind skipped this run", effect: { kind: "xmult-per-skip", perSkip: 0.25 } },
+  { name: "Baseball Card", rarity: "Rare", cost: 8, description: "Uncommon Jokers each give X1.5 Mult", effect: { kind: "xmult-per-uncommon", value: 1.5 } },
+  { name: "Ancient Joker", rarity: "Rare", cost: 8, description: "Each played card with the tracked suit gives X1.5 Mult when scored; suit changes at end of round", effect: { kind: "suit-xmult", value: 1.5 } },
+  { name: "The Idol", rarity: "Uncommon", cost: 6, description: "Each played tracked rank of the tracked suit gives X2 Mult when scored; card changes every round", effect: { kind: "rank-suit-xmult", value: 2 } },
+  { name: "Misprint", rarity: "Common", cost: 4, description: "+0 to +23 Mult", effect: { kind: "random-mult", max: 23 } },
+
+  // ---- Batch 9: growth and decay ----
+  { name: "Popcorn", rarity: "Common", cost: 5, description: "+20 Mult, -4 Mult per round played", effect: { kind: "mult-decay-per-round", start: 20, decay: 4 } },
+  { name: "Ramen", rarity: "Uncommon", cost: 6, description: "X2 Mult, loses X0.01 Mult per card discarded", effect: { kind: "xmult-decay-per-discard", start: 2, decay: 0.01 } },
+  { name: "Flash Card", rarity: "Uncommon", cost: 5, description: "+2 Mult per reroll in the shop", effect: { kind: "mult-per-reroll", perReroll: 2 } },
+  { name: "Spare Trousers", rarity: "Uncommon", cost: 6, description: "+2 Mult if played hand contains Two Pair", effect: { kind: "mult-growth-hand", hand: "Two Pair", perPlay: 2 } },
+  { name: "Runner", rarity: "Common", cost: 5, description: "Gains +15 Chips if played hand contains a Straight", effect: { kind: "chips-growth-hand", hand: "Straight", perPlay: 15 } },
+  { name: "Wee Joker", rarity: "Rare", cost: 8, description: "Gains +8 Chips when each played 2 is scored", effect: { kind: "chips-growth-rank", rank: "2", perPlay: 8 } },
+  { name: "Hologram", rarity: "Uncommon", cost: 7, description: "X1 Mult, gains X0.25 Mult every time a playing card is added to your deck", effect: { kind: "xmult-growth-per-card", perCard: 0.25 } },
+  { name: "Vampire", rarity: "Uncommon", cost: 7, description: "X1 Mult, gains X0.1 Mult per scoring Enhanced card and removes its Enhancement", effect: { kind: "xmult-vampire", perCard: 0.1 } },
+  { name: "Campfire", rarity: "Rare", cost: 9, description: "X1 Mult, gains X0.25 Mult for each card sold; resets when a Boss Blind is defeated", effect: { kind: "xmult-per-sold", perSold: 0.25 } },
+  { name: "Hit the Road", rarity: "Rare", cost: 8, description: "Gains X0.5 Mult for every Jack discarded this round", effect: { kind: "xmult-per-jack", perJack: 0.5 } },
+  { name: "Yorick", rarity: "Legendary", cost: 20, description: "Gains X1 Mult for every 23 cards discarded", effect: { kind: "xmult-per-discards", every: 23, value: 1 } },
+  { name: "Canio", rarity: "Legendary", cost: 20, description: "Gains X1 Mult when a face card is destroyed", effect: { kind: "xmult-destroyed-face", perCard: 1 } },
+  { name: "Obelisk", rarity: "Rare", cost: 8, description: "Gains X0.2 Mult per consecutive hand without your most played poker hand", effect: { kind: "obelisk", perHand: 0.2 } },
+  { name: "Loyalty Card", rarity: "Uncommon", cost: 5, description: "X4 Mult every 5 hands played", effect: { kind: "xmult-interval", every: 5, value: 4 } },
+  { name: "Rocket", rarity: "Uncommon", cost: 6, description: "Earn $1 at end of round; payout rises by $2 when a Boss Blind is defeated", effect: { kind: "money-per-round-scaling", base: 1, increase: 2 } },
+  { name: "Gros Michel", rarity: "Common", cost: 5, description: "+15 Mult, 1 in 6 chance this card is destroyed at end of round", effect: { kind: "flat-mult-chance-destroy", value: 15, odds: 6 } },
+  { name: "Castle", rarity: "Uncommon", cost: 6, description: "Gains +3 Chips per discarded card of the tracked suit; suit changes every round", effect: { kind: "chips-growth-suit-discard", perCard: 3 } },
+
+  // ---- Batch 10: retriggers and hand-evaluation rules ----
+  { name: "Dusk", rarity: "Uncommon", cost: 5, description: "Retrigger all played cards on the final hand of the round", effect: { kind: "retrigger-final-hand" } },
+  { name: "Sock and Buskin", rarity: "Uncommon", cost: 6, description: "Retrigger all played face cards", effect: { kind: "retrigger-face" } },
+  { name: "Hack", rarity: "Uncommon", cost: 6, description: "Retrigger each played 2, 3, 4 or 5", effect: { kind: "retrigger-low-rank" } },
+  { name: "Hanging Chad", rarity: "Common", cost: 4, description: "Retrigger the first played card 2 additional times", effect: { kind: "retrigger-first", count: 2 } },
+  { name: "Seltzer", rarity: "Uncommon", cost: 6, description: "Retrigger all played cards for the next 10 hands", effect: { kind: "retrigger-plays", count: 10 } },
+  { name: "Mime", rarity: "Uncommon", cost: 5, description: "Retrigger all held-in-hand card abilities", effect: { kind: "retrigger-held" } },
+  { name: "Pareidolia", rarity: "Uncommon", cost: 5, description: "All cards are considered face cards", effect: { kind: "all-cards-face" } },
+  { name: "Smeared Joker", rarity: "Uncommon", cost: 7, description: "Hearts and Diamonds count as the same suit, Spades and Clubs as the same suit", effect: { kind: "smeared" } },
+  { name: "Shortcut", rarity: "Uncommon", cost: 7, description: "Allows Straights to be made with gaps of 1 rank", effect: { kind: "shortcut" } },
+  { name: "Four Fingers", rarity: "Uncommon", cost: 7, description: "Flushes and Straights can be made with 4 cards", effect: { kind: "four-fingers" } },
+  { name: "Splash", rarity: "Common", cost: 3, description: "Every played card counts in scoring", effect: { kind: "splash" } },
+  { name: "Oops! All 6s", rarity: "Uncommon", cost: 4, description: "Doubles all listed probabilities", effect: { kind: "double-probabilities" } },
+  { name: "Showman", rarity: "Uncommon", cost: 5, description: "Joker, Tarot, Planet and Spectral cards may appear multiple times", effect: { kind: "allow-duplicates" } },
+
+  // ---- Batch 11: card generation and scoring events ----
+  { name: "8 Ball", rarity: "Common", cost: 5, description: "1 in 4 chance for each played 8 to create a Tarot card when scored", effect: { kind: "chance-tarot-rank", rank: "8", odds: 4 } },
+  { name: "Business Card", rarity: "Common", cost: 4, description: "Played face cards have a 1 in 2 chance to give $2 when scored", effect: { kind: "money-face-chance", dollars: 2, odds: 2 } },
+  { name: "Reserved Parking", rarity: "Common", cost: 6, description: "Each face card held in hand has a 1 in 2 chance to give $1", effect: { kind: "money-held-face-chance", dollars: 1, odds: 2 } },
+  { name: "Space Joker", rarity: "Uncommon", cost: 5, description: "1 in 4 chance to upgrade the level of the played poker hand", effect: { kind: "chance-level-hand", odds: 4 } },
+  { name: "Séance", rarity: "Uncommon", cost: 6, description: "If the poker hand is a Straight Flush, create a random Spectral card", effect: { kind: "passive" }, hooks: [{ on: "hand-played", kind: "create-spectral-if-straight-flush" }] },
+  { name: "Superposition", rarity: "Common", cost: 4, description: "Create a Tarot card if the poker hand contains an Ace and a Straight", effect: { kind: "superposition" } },
+  { name: "Trading Card", rarity: "Uncommon", cost: 6, description: "If the first discard of the round has only 1 card, destroy it and earn $3", effect: { kind: "trading-card" } },
+  { name: "Sixth Sense", rarity: "Uncommon", cost: 6, description: "If the first hand of the round is a single 6, destroy it and create a Spectral card", effect: { kind: "sixth-sense" } },
+  { name: "DNA", rarity: "Rare", cost: 8, description: "If the first hand of the round has only 1 card, add a permanent copy to the deck and draw it", effect: { kind: "dna" } },
+  { name: "Vagabond", rarity: "Rare", cost: 8, description: "Create a Tarot card if the hand is played with $4 or less", effect: { kind: "vagabond" } },
+  { name: "Hallucination", rarity: "Common", cost: 4, description: "1 in 2 chance to create a Tarot card when a Booster Pack is opened", effect: { kind: "passive" }, hooks: [{ on: "pack-open", kind: "chance-tarot", odds: 2 }] },
+  { name: "Hiker", rarity: "Uncommon", cost: 5, description: "Every played card permanently gains +5 Chips when scored", effect: { kind: "hiker", chips: 5 } },
+  { name: "Midas Mask", rarity: "Uncommon", cost: 7, description: "All played face cards become Gold cards when scored", effect: { kind: "midas-mask" } },
+  { name: "Burnt Joker", rarity: "Rare", cost: 8, description: "Upgrade the level of the first discarded poker hand each round", effect: { kind: "passive" }, hooks: [{ on: "discard", kind: "level-discarded-hand" }] },
+  { name: "Mail-In Rebate", rarity: "Common", cost: 4, description: "Earn $5 for each discarded tracked rank; rank changes every round", effect: { kind: "money-discard-rank", dollars: 5 } },
+
+  // ---- Batch 12: economy, hand size and Boss utilities ----
+  { name: "Satellite", rarity: "Uncommon", cost: 6, description: "Earn $1 at end of round per unique Planet card used this run", effect: { kind: "money-per-planet", value: 1 } },
+  { name: "To the Moon", rarity: "Uncommon", cost: 5, description: "Earn an extra $1 of interest for every $5 you have at end of round", effect: { kind: "interest-per-5", value: 1 } },
+  { name: "Delayed Gratification", rarity: "Common", cost: 4, description: "Earn $2 per discard if no discards are used by the end of the round", effect: { kind: "money-per-discard-left", value: 2 } },
+  { name: "Faceless Joker", rarity: "Common", cost: 4, description: "Earn $5 if 3 or more face cards are discarded at the same time", effect: { kind: "passive" }, hooks: [{ on: "discard", kind: "money-if-faces", faces: 3, dollars: 5, oncePerRound: true }] },
+  { name: "Matador", rarity: "Uncommon", cost: 7, description: "Earn $8 when the played hand triggers the Boss Blind ability", effect: { kind: "money-on-boss-trigger", dollars: 8 } },
+  { name: "To Do List", rarity: "Common", cost: 4, description: "Earn $4 if the poker hand matches the listed hand; changes at end of round", effect: { kind: "money-hand-match", dollars: 4 } },
+  { name: "Astronomer", rarity: "Uncommon", cost: 8, description: "All Planet cards and Celestial Packs in the shop are free", effect: { kind: "free-planets" } },
+  { name: "Chaos the Clown", rarity: "Common", cost: 4, description: "1 free reroll per shop", effect: { kind: "one-free-reroll" } },
+  { name: "Stuntman", rarity: "Rare", cost: 7, description: "+250 Chips, -2 hand size", effect: { kind: "chips-with-hand-size", chips: 250, handSize: 2 } },
+  { name: "Troubadour", rarity: "Uncommon", cost: 6, description: "+2 hand size, -1 hand each round", effect: { kind: "stat-mods", handSize: 2, hands: -1 } },
+  { name: "Merry Andy", rarity: "Uncommon", cost: 7, description: "+3 discards each round, -1 hand size", effect: { kind: "stat-mods", discards: 3, handSize: -1 } },
+  { name: "Turtle Bean", rarity: "Uncommon", cost: 6, description: "+5 hand size, reduces by 1 every round", effect: { kind: "hand-size-decay", start: 5, decay: 1 } },
+  { name: "Chicot", rarity: "Legendary", cost: 20, description: "Disables the effect of every Boss Blind", effect: { kind: "disable-boss" } },
+  { name: "Luchador", rarity: "Uncommon", cost: 5, description: "Sell this card to disable the current Boss Blind", effect: { kind: "disable-boss-on-sell" } },
+  { name: "Diet Cola", rarity: "Uncommon", cost: 6, description: "Sell this card to create a free Double Tag", effect: { kind: "create-tag-on-sell", tag: "Double Tag" } },
+  { name: "Invisible Joker", rarity: "Rare", cost: 8, description: "After 2 rounds, sell this card to duplicate a random Joker", effect: { kind: "duplicate-on-sell" } },
+  { name: "Mr. Bones", rarity: "Uncommon", cost: 5, description: "Prevents Death if chips scored are at least 25% of the required chips; self destructs", effect: { kind: "prevent-death" } },
+  { name: "Perkeo", rarity: "Legendary", cost: 20, description: "Creates a Negative copy of 1 random consumable at the end of the shop", effect: { kind: "passive" }, hooks: [{ on: "shop-exit", kind: "negative-consumable" }] },
+  { name: "Marble Joker", rarity: "Uncommon", cost: 6, description: "Adds one Stone card to the deck when a Blind is selected", effect: { kind: "passive" }, hooks: [{ on: "blind-select", kind: "add-stone" }] },
+  { name: "Certificate", rarity: "Uncommon", cost: 6, description: "When a round begins, add a random playing card with a random seal to your hand", effect: { kind: "passive" }, hooks: [{ on: "blind-select", kind: "add-sealed-card" }] },
+  { name: "Madness", rarity: "Uncommon", cost: 7, description: "When Small or Big Blind is selected, gain X0.5 Mult and destroy a random Joker", effect: { kind: "passive" }, hooks: [{ on: "blind-select", kind: "gain-xmult-destroy-random", amount: 0.5 }] },
 ]
 
 // Vouchers cost $10 in the original and permanently upgrade the run.
@@ -797,6 +904,8 @@ export interface ShopConfig {
   spectralInArcana: boolean
   /** The very first shop of a run always stocks a Buffoon Pack. */
   firstShop: boolean
+  /** Showman: cards may repeat within one shop. */
+  allowDuplicates?: boolean
 }
 
 /** Picks `count` distinct entries from `pool` without replacement. */
@@ -895,8 +1004,9 @@ export function createShopItems(seed: number, config: ShopConfig): ShopItem[] {
       if (items.some((item) => item.kind === "joker" && jokerPool.length === 1)) continue
       const picked = sample(jokerPool, 1)[0]
       if (!picked) continue
+      // Showman lifts the one-copy-per-shop rule for Jokers.
       const taken = new Set(items.filter((item) => item.kind === "joker").map((item) => item.name))
-      if (taken.has(picked.name)) continue
+      if (!config.allowDuplicates && taken.has(picked.name)) continue
       items.push(jokerShopItem(picked, seed, index))
     } else if (kind === "tarot") {
       const picked = sample(tarotPool, 1)[0]

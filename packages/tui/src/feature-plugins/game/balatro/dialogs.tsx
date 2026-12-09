@@ -472,6 +472,8 @@ export function createBalatroDialogs(context: Plugin.Context) {
     function triggerSell(index: number) {
       const joker = state.jokers[index]
       if (!joker) return
+      // Black Stake adds Eternal Jokers that can never leave the row.
+      if (joker.eternal) return
       if (confirmSellId() === joker.id) {
         balatroStore.sellJoker(index)
         setConfirmSellId(undefined)
@@ -484,7 +486,7 @@ export function createBalatroDialogs(context: Plugin.Context) {
       const width = detailWidth()
       return state.jokers.map((joker, idx) => {
         const confirming = confirmSellId() === joker.id
-        const label = `${idx + 1}. ${joker.name}${joker.edition ? ` [${joker.edition}]` : ""} · ${joker.rarity}`
+        const label = `${idx + 1}. ${joker.name}${joker.edition ? ` [${joker.edition}]` : ""} · ${joker.rarity}${joker.eternal ? " · Eternal" : ""}`
         // Static value line so the player can compare Jokers at a glance.
         const status = jokerStatus(joker)
         const detail = confirming
@@ -502,7 +504,12 @@ export function createBalatroDialogs(context: Plugin.Context) {
             ...wrapDetails([detail], width),
             ...(idx < state.jokers.length - 1 ? [""] : []),
           ],
-          footer: `+$${joker.sellValue}`,
+          footer:
+            joker.eternal
+              ? "Eternal"
+              : joker.effect?.kind === "duplicate-on-sell" && (joker.roundsHeld ?? 0) < 2
+                ? `${joker.roundsHeld ?? 0}/2 rounds`
+                : `+$${joker.sellValue}`,
           footerColor: moneyColor(theme),
           fg: confirming ? theme.text.feedback.warning.base : undefined,
         }

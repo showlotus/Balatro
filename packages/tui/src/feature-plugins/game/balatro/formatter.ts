@@ -1,4 +1,5 @@
 import { SUIT_SYMBOL } from "./data"
+import { handLimit } from "./store"
 import type { BalatroState, CardEffectTag, PlayingCard, ShopItem } from "./types"
 
 function formatCard(card: PlayingCard): string {
@@ -62,7 +63,7 @@ export function formatHandMessage(
   })
   lines.push("")
   lines.push(
-    `Hand: ${hand.length}/${state.handSize} · Hands: ${state.handsLeft}/${state.maxHands} · Discards: ${state.discardsLeft}/${state.maxDiscards} · **Score: ${formatNumber(state.score)}**/${formatNumber(state.targetScore)} · Money: **$${state.money}**`,
+    `Hand: ${hand.length}/${handLimit()} · Hands: ${state.handsLeft}/${state.maxHands} · Discards: ${state.discardsLeft}/${state.maxDiscards} · **Score: ${formatNumber(state.score)}**/${formatNumber(state.targetScore)} · Money: **$${state.money}**`,
   )
   return lines.join("\n")
 }
@@ -115,6 +116,11 @@ export function formatDiscardResult(discarded: PlayingCard[], discardsLeft: numb
 }
 
 export function effectivePrice(item: ShopItem, state: BalatroState): number {
+  // Astronomer makes every Planet card and Celestial Pack free.
+  if (state.jokers.some((joker) => joker.effect?.kind === "free-planets")) {
+    if (item.kind === "planet") return 0
+    if (item.kind === "booster" && item.packKind === "Celestial") return 0
+  }
   // Coupon Tag makes cards and packs free for one shop.
   if (state.shopFree && item.section !== "voucher") return 0
   // Clearance Sale / Liquidation discount cards and packs.
@@ -197,8 +203,20 @@ export function formatRunEnd(
   victory: boolean,
   state: BalatroState,
 ): { title: string; body: string } {
+  if (victory) {
+    return {
+      title: `YOU WIN! Ante ${state.maxAnte} Cleared`,
+      body: [
+        `- Deck: **${state.deckId}** · Stake: **${state.stakeId}**`,
+        `- Final Score: **${formatNumber(state.score)}**/${formatNumber(state.targetScore)}`,
+        `- Money: **$${state.money}**`,
+        "",
+        "Run `/endless` to continue in Endless Mode · `/balatro` to start a new run.",
+      ].join("\n"),
+    }
+  }
   return {
-    title: victory ? `VICTORY! Ante ${state.maxAnte} Cleared` : "GAME OVER",
+    title: "GAME OVER",
     body: [
       `- Ante Reached: **${state.ante}/${state.maxAnte}** (Round ${state.round})`,
       `- Final Score: **${formatNumber(state.score)}**/${formatNumber(state.targetScore)}`,

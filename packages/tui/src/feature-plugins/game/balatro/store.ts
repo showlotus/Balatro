@@ -40,6 +40,8 @@ import type {
   ConsumableEffect,
   GameMessage,
   GamePhase,
+  HandParts,
+  HandRules,
   JokerCard,
   JokerEffect,
   JokerHook,
@@ -47,6 +49,7 @@ import type {
   Rank,
   ShopItem,
   SortMode,
+  Suit,
   TagItem,
   VoucherEffect,
 } from "./types"
@@ -66,7 +69,62 @@ function sortCards(cards: PlayingCard[], mode: SortMode): PlayingCard[] {
 
 const FACE_RANKS = new Set(["J", "Q", "K"])
 
-function createShuffledDeck(deckId: string): PlayingCard[] {
+/** Resolves a Joker's effect, following Blueprint / Brainstorm copies. */
+export function resolvedEffect(joker: JokerCard, index: number): JokerEffect | undefined {
+  let effect = joker.effect
+  for (let guard = 0; effect && (effect.kind === "copy-left" || effect.kind === "copy-right") && guard < 8; guard++) {
+    const targetIndex = effect.kind === "copy-left" ? index - 1 : index + 1
+    const target = state.jokers[targetIndex]
+    if (!target) return undefined
+    effect = target.effect
+    index = targetIndex
+  }
+  return effect
+}
+
+/** Every rule-granting effect currently in play, copies included. */
+function currentEffects(): JokerEffect[] {
+  return state.jokers
+    .map((joker, index) => resolvedEffect(joker, index))
+    .filter((effect): effect is JokerEffect => effect !== undefined)
+}
+
+export function handRules(): HandRules {
+  const effects = currentEffects()
+  const has = (kind: JokerEffect["kind"]) => effects.some((effect) => effect.kind === kind)
+  return {
+    fourFingers: has("four-fingers"),
+    shortcut: has("shortcut"),
+    smeared: has("smeared"),
+    pareidolia: has("all-cards-face"),
+    splash: has("splash"),
+  }
+}
+
+function isFaceCard(card: PlayingCard, rules: HandRules = handRules()): boolean {
+  if (isStoneCard(card)) return false
+  return rules.pareidolia || FACE_RANKS.has(card.rank)
+}
+
+/** Smeared Joker folds Clubs into Spades and Diamonds into Hearts. */
+function suitGroup(suit: PlayingCard["suit"], rules: HandRules): string {
+  if (!rules.smeared) return suit
+  return suit === "C" ? "S" : suit === "D" ? "H" : suit
+}
+
+/** Shuffles a card list in place, returning it. */
+function shuffleCards(cards: PlayingCard[]): PlayingCard[] {
+  for (let i = cards.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    const card = cards[i]!
+    cards[i] = cards[j]!
+    cards[j] = card
+  }
+  return cards
+}
+
+/** The run's owned deck: the 52-card base after every deck-specific rule. */
+function createFullDeck(deckId: string): PlayingCard[] {
   const start = DECKS.find((deck) => deck.id === deckId)?.starting
   let deck = createDeck()
   if (deckId === "abandoned") {
@@ -88,12 +146,6 @@ function createShuffledDeck(deckId: string): PlayingCard[] {
       const rank = ranks[Math.floor(Math.random() * ranks.length)]!
       return { ...card, suit, rank, chips: RANK_CHIPS[rank] }
     })
-  }
-  for (let i = deck.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    const card = deck[i]!
-    deck[i] = deck[j]!
-    deck[j] = card
   }
   return deck
 }
@@ -123,12 +175,19 @@ function createInitialState(): BalatroState {
     currentBlindIndex: 0,
     hand: [],
     deckRemaining: [],
+    fullDeck: [],
     jokers: [],
     consumables: [],
     tags: [],
     skips: 0,
     unusedDiscards: 0,
     handsPlayed: 0,
+    discardsUsed: 0,
+    jacksDiscarded: 0,
+    planetsUsed: [],
+    bossDisabled: false,
+    mrBonesUsed: false,
+    roundsSinceShop: 0,
     rerollFree: false,
     shopFree: false,
     extraVoucher: false,
@@ -172,12 +231,26 @@ function nextMsgId() {
 
 let shopSeed = 1
 
-function isFiveCardStraight(ranks: number[]): boolean {
-  if (ranks.length !== 5) return false
-  const consecutive = ranks.every((rank, index) => index === 0 || ranks[index - 1]! - rank === 1)
-  if (consecutive) return true
-  // A-2-3-4-5 counts as a straight with the Ace low.
-  return ranks[0] === 14 && ranks[1] === 5 && ranks[2] === 4 && ranks[3] === 3 && ranks[4] === 2
+/** Finds the straight run among sorted ranks, honoring Shortcut / Four Fingers. */
+function straightRun(ranks: number[], rules: HandRules): number[] | undefined {
+  const needed = rules.fourFingers ? 4 : 5
+  const gap = rules.shortcut ? 2 : 1
+  // Ace-high first, then the A-2-3-4-5 wheel with the Ace low.
+  const tries = [ranks, ranks.map((rank) => (rank === 14 ? 1 : rank)).sort((a, b) => b - a)]
+  for (const list of tries) {
+    let run: number[] = []
+    for (const rank of list) {
+      if (run.length === 0 || (run[run.length - 1]! - rank > 0 && run[run.length - 1]! - rank <= gap)) {
+        run.push(rank)
+      } else {
+        run = [rank]
+      }
+      // Keep the whole run: with Four Fingers a five-rank straight still
+      // scores every rank it covers.
+      if (run.length >= needed) return run
+    }
+  }
+  return undefined
 }
 
 function isWildCard(card: PlayingCard) {
@@ -188,36 +261,135 @@ function isStoneCard(card: PlayingCard) {
   return (card.enhancement ?? "").toLowerCase().includes("stone")
 }
 
-function detectHandName(cards: PlayingCard[]): string {
-  if (cards.length === 0) return "High Card"
-  // Wild cards count as any suit, Stone cards have no rank or suit and never
-  // help form a pair, straight or flush.
-  const ranked = cards.filter((card) => !isStoneCard(card))
-  const suited = ranked.filter((card) => !isWildCard(card))
-  const suits = new Set(suited.map((c) => c.suit))
-  const rankCounts = new Map<string, number>()
-  for (const card of ranked) {
-    rankCounts.set(card.rank, (rankCounts.get(card.rank) ?? 0) + 1)
+/** Cards grouped by exact rank size, highest rank first. Stone cards never group. */
+function exactRankGroups(cards: PlayingCard[], size: number): PlayingCard[][] {
+  const byRank = new Map<string, PlayingCard[]>()
+  for (const card of cards) {
+    if (isStoneCard(card)) continue
+    const group = byRank.get(card.rank)
+    if (group) group.push(card)
+    else byRank.set(card.rank, [card])
   }
-  const counts = [...rankCounts.values()].sort((a, b) => b - a)
-  const ranks = [...rankCounts.keys()].map((rank) => RANK_ORDER[rank as keyof typeof RANK_ORDER]).sort((a, b) => b - a)
-  const flush = cards.length === 5 && suited.length > 0 && suits.size === 1
-  const straight = isFiveCardStraight(ranks)
-  // Five of a Kind and Flush Five need all 5 cards on one rank.
-  const fiveKind = cards.length === 5 && counts[0] === 5
-  if (fiveKind && flush) return "Flush Five"
-  if (fiveKind) return "Five of a Kind"
-  // Flush House: a full house that is also a flush.
-  if (flush && counts[0] === 3 && counts[1] === 2) return "Flush House"
-  if (flush && straight) return "Straight Flush"
-  if (counts[0] === 4) return "Four of a Kind"
-  if (counts[0] === 3 && counts[1] === 2) return "Full House"
-  if (flush) return "Flush"
-  if (straight) return "Straight"
-  if (counts[0] === 3) return "Three of a Kind"
-  if (counts[0] === 2 && counts[1] === 2) return "Two Pair"
-  if (counts[0] === 2) return "Pair"
-  return "High Card"
+  return [...byRank.entries()]
+    .filter(([, group]) => group.length === size)
+    .sort((a, b) => RANK_ORDER[b[0] as keyof typeof RANK_ORDER] - RANK_ORDER[a[0] as keyof typeof RANK_ORDER])
+    .map(([, group]) => group)
+}
+
+/**
+ * The cards that make up a flush. With Four Fingers a 4-card flush counts even
+ * when a fifth off-suit card was played; the off-suit card does not score.
+ */
+function flushCards(cards: PlayingCard[], rules: HandRules): PlayingCard[] | undefined {
+  if (cards.length > 5) return undefined
+  const size = rules.fourFingers ? 4 : 5
+  const suits: PlayingCard["suit"][] = ["S", "H", "C", "D"]
+  for (const suit of suits) {
+    const group = suitGroup(suit, rules)
+    const matching = cards.filter(
+      (card) => !isStoneCard(card) && (isWildCard(card) || suitGroup(card.suit, rules) === group),
+    )
+    if (matching.length >= size) return matching
+  }
+  return undefined
+}
+
+/**
+ * Every played card whose rank sits in the winning straight. The original
+ * appends all cards of each run rank, so a duplicated rank still scores when
+ * Four Fingers makes a four-rank straight.
+ */
+function straightCards(cards: PlayingCard[], rules: HandRules): PlayingCard[] | undefined {
+  if (cards.length > 5) return undefined
+  const ranks = new Set(cards.filter((card) => !isStoneCard(card)).map((card) => RANK_ORDER[card.rank]))
+  const run = straightRun(
+    [...ranks].sort((a, b) => b - a),
+    rules,
+  )
+  if (!run) return undefined
+  // The wheel reports its Ace as 1; the played card is keyed 14.
+  const allowed = new Set(run.map((rank) => (rank === 1 ? 14 : rank)))
+  return cards.filter((card) => !isStoneCard(card) && allowed.has(RANK_ORDER[card.rank]))
+}
+
+/** High Card scores only the single highest card, as in the original. */
+function highestCard(cards: PlayingCard[]): PlayingCard[] {
+  const playable = cards.filter((card) => !isStoneCard(card))
+  if (playable.length === 0) return []
+  const nominal = (card: PlayingCard) => RANK_ORDER[card.rank] * 10 + (4 - SUIT_ORDER[card.suit])
+  return [[...playable].sort((a, b) => nominal(b) - nominal(a))[0]!]
+}
+
+/**
+ * The hand type plus the cards that actually score it. Mirrors the original's
+ * `evaluate_poker_hand` priority and its "best group" selection, so kicker
+ * cards never score and a pair of Aces beats a pair of Kings.
+ */
+export function evaluateHandParts(cards: PlayingCard[], rules: HandRules = handRules()): HandParts {
+  if (cards.length === 0) return { name: "High Card", scoring: [] }
+  const five = exactRankGroups(cards, 5)[0]
+  const four = exactRankGroups(cards, 4)[0]
+  const three = exactRankGroups(cards, 3)[0]
+  const pairs = exactRankGroups(cards, 2)
+  const flush = flushCards(cards, rules)
+  const straight = straightCards(cards, rules)
+
+  // Flush Five / Flush House need the rank groups to sit inside the flush.
+  if (five && flush && five.every((card) => flush.includes(card))) {
+    return { name: "Flush Five", scoring: five }
+  }
+  if (flush && three) {
+    const inFlush = flush.filter((card) => three.includes(card))
+    if (inFlush.length === 3) {
+      const pair = pairs.find((group) => group.every((card) => flush.includes(card)))
+      if (pair) return { name: "Flush House", scoring: [...three, ...pair] }
+    }
+  }
+  if (five) return { name: "Five of a Kind", scoring: five }
+
+  if (flush && straight) {
+    const inFlush = straight.filter((card) => flush.includes(card))
+    if (inFlush.length >= (rules.fourFingers ? 4 : 5)) {
+      // Matches the original: flush cards plus straight cards outside the suit.
+      const scoring = [...flush]
+      for (const card of straight) if (!scoring.includes(card)) scoring.push(card)
+      return { name: "Straight Flush", scoring }
+    }
+  }
+
+  if (four) return { name: "Four of a Kind", scoring: four }
+  if (three) {
+    const pair = pairs.find((group) => group.every((card) => !three.includes(card)))
+    if (pair) return { name: "Full House", scoring: [...three, ...pair] }
+  }
+  if (flush) return { name: "Flush", scoring: flush }
+  if (straight) return { name: "Straight", scoring: straight }
+  if (three) return { name: "Three of a Kind", scoring: three }
+  if (pairs.length >= 2) return { name: "Two Pair", scoring: [...pairs[0]!, ...pairs[1]!] }
+  if (pairs.length === 1) return { name: "Pair", scoring: pairs[0]! }
+  return { name: "High Card", scoring: highestCard(cards) }
+}
+
+/** Splash makes every played card score, hand type aside. */
+function splashActive(rules: HandRules = handRules()): boolean {
+  return rules.splash
+}
+
+/**
+ * The cards that score for a play: the hand's own cards, plus every played
+ * Stone card, or everything at once while Splash is held.
+ */
+export function scoringCards(played: PlayingCard[], rules: HandRules = handRules()): PlayingCard[] {
+  if (splashActive(rules)) return played
+  const scoring = [...evaluateHandParts(played, rules).scoring]
+  for (const card of played) {
+    if (isStoneCard(card) && !scoring.includes(card)) scoring.push(card)
+  }
+  return scoring
+}
+
+export function detectHandName(cards: PlayingCard[], rules: HandRules = handRules()): string {
+  return evaluateHandParts(cards, rules).name
 }
 
 export function evaluateMockHand(cards: PlayingCard[]): { name: string; chips: number; mult: number } {
@@ -404,8 +576,47 @@ function streamMessages(input: {
   })
 }
 
+/** Hand size after passive Jokers like Juggler, Stuntman and Turtle Bean. */
+export function handLimit(draft: BalatroState = state): number {
+  let size = draft.handSize
+  let jokerSlots = draft.jokerSlots
+  for (const joker of draft.jokers) {
+    const effect = joker.effect
+    if (!effect) continue
+    switch (effect.kind) {
+      case "hand-size":
+        size += effect.amount
+        break
+      case "stat-mods":
+        if (effect.handSize) size += effect.handSize
+        if (effect.jokerSlots) jokerSlots += effect.jokerSlots
+        break
+      case "hand-size-decay":
+        size += joker.scaling ?? effect.start
+        break
+    }
+  }
+  return Math.max(1, size)
+}
+
+/** Hands and discards per round after passive Jokers like Troubadour. */
+function roundLimits(draft: BalatroState): { hands: number; discards: number } {
+  let hands = draft.maxHands
+  let discards = draft.maxDiscards
+  for (const joker of draft.jokers) {
+    const effect = joker.effect
+    if (!effect) continue
+    if (effect.kind === "discards-per-round") discards += effect.amount
+    if (effect.kind === "stat-mods") {
+      if (effect.hands) hands += effect.hands
+      if (effect.discards) discards += effect.discards
+    }
+  }
+  return { hands: Math.max(1, hands), discards: Math.max(0, discards) }
+}
+
 function drawUpToHandSize(draft: BalatroState) {
-  const needed = Math.max(0, draft.handSize - draft.hand.length)
+  const needed = Math.max(0, handLimit(draft) - draft.hand.length)
   if (needed === 0) return []
   const drawn = draft.deckRemaining.splice(0, needed)
   draft.hand = sortCards([...draft.hand, ...drawn], draft.sortMode)
@@ -505,8 +716,20 @@ function applyCard(card: PlayingCard, scaled: { chips: number; mult: number }) {
   return { addChips, addMult, xMult, eChips, eMult }
 }
 
+/** Extra details some hooks need: the hand just played or discarded. */
+interface HookContext {
+  handName?: string
+  faceCount?: number
+}
+
+/** Oops! All 6s doubles every listed probability. */
+function doubledOdds(odds: number): number {
+  const doubled = currentEffects().some((effect) => effect.kind === "double-probabilities")
+  return doubled ? Math.max(1, Math.floor(odds / 2)) : odds
+}
+
 /** Runs every Joker hook matching the given phase, returning log lines. */
-function runJokerHooks(draft: BalatroState, on: JokerHook["on"]): string[] {
+function runJokerHooks(draft: BalatroState, on: JokerHook["on"], context?: HookContext): string[] {
   const logs: string[] = []
   for (const joker of draft.jokers) {
     if (!joker.hooks) continue
@@ -590,6 +813,118 @@ function runJokerHooks(draft: BalatroState, on: JokerHook["on"]): string[] {
           logs.push(`${joker.name}: X${joker.xScaling} Mult`)
           break
         }
+        case "add-stone": {
+          const stone: PlayingCard = {
+            id: `c-stone-${Date.now()}-${draft.fullDeck.length}`,
+            rank: "2",
+            suit: "S",
+            chips: 0,
+            enhancement: "Stone",
+            effects: [],
+          }
+          syncCardEffects(stone)
+          draft.fullDeck.push(stone)
+          growOnCardAdded(draft)
+          logs.push(`${joker.name}: added a Stone card`)
+          break
+        }
+        case "add-sealed-card": {
+          const suits: PlayingCard["suit"][] = ["S", "H", "C", "D"]
+          const ranks: PlayingCard["rank"][] = ["A", "K", "Q", "J", "10", "9", "8", "7", "6", "5", "4", "3", "2"]
+          const seals = ["Red", "Blue", "Gold", "Purple"]
+          const suit = suits[Math.floor(Math.random() * suits.length)]!
+          const rank = ranks[Math.floor(Math.random() * ranks.length)]!
+          const seal = seals[Math.floor(Math.random() * seals.length)]!
+          const made: PlayingCard = { id: `c-cert-${Date.now()}`, rank, suit, chips: RANK_CHIPS[rank], seal, effects: [] }
+          syncCardEffects(made)
+          draft.fullDeck.push({ ...made, effects: [...made.effects] })
+          draft.hand.push(made)
+          growOnCardAdded(draft)
+          logs.push(`${joker.name}: added ${rank}${SUIT_SYMBOL[suit]} with ${seal} Seal`)
+          break
+        }
+        case "gain-xmult-destroy-random": {
+          if (draft.jokers.length <= 1) break
+          const candidates = draft.jokers.filter((entry) => entry !== joker)
+          const victim = candidates[Math.floor(Math.random() * candidates.length)]
+          if (!victim) break
+          joker.xScaling = Math.round((joker.xScaling ?? 1) * (1 + hook.amount) * 100) / 100
+          draft.jokers.splice(draft.jokers.indexOf(victim), 1)
+          logs.push(`${joker.name}: X${joker.xScaling} Mult, destroyed ${victim.name}`)
+          break
+        }
+        case "transfer-edition-to-right": {
+          const index = draft.jokers.indexOf(joker)
+          const right = draft.jokers[index + 1]
+          if (!right) break
+          right.edition = joker.edition
+          joker.edition = "Negative"
+          logs.push(`${joker.name}: moved ${right.edition ?? "Negative"} to ${right.name}`)
+          break
+        }
+        case "chance-tarot": {
+          const odds = doubledOdds(hook.odds)
+          if (Math.random() >= 1 / odds) break
+          if (draft.consumables.length >= draft.consumableSlots) break
+          const pool = CONSUMABLE_POOL.filter((item) => item.kind === "Tarot")
+          const pick = pool[Math.floor(Math.random() * pool.length)]
+          if (!pick) break
+          draft.consumables.push({ ...pick, id: `${pick.id}-halluc-${Date.now()}` })
+          logs.push(`${joker.name}: created ${pick.name}`)
+          break
+        }
+        case "chance-level-hand": {
+          const hand = context?.handName
+          const stat = hand ? draft.pokerHands.find((entry) => entry.name === hand) : undefined
+          if (!stat) break
+          if (Math.random() >= 1 / doubledOdds(hook.odds)) break
+          stat.level += 1
+          stat.chips += stat.chipsPerLevel
+          stat.mult += stat.multPerLevel
+          logs.push(`${joker.name}: ${stat.name} → lv.${stat.level}`)
+          break
+        }
+        case "create-spectral-if-straight-flush": {
+          if (context?.handName !== "Straight Flush") break
+          if (draft.consumables.length >= draft.consumableSlots) break
+          const pool = CONSUMABLE_POOL.filter((item) => item.kind === "Spectral")
+          const pick = pool[Math.floor(Math.random() * pool.length)]
+          if (!pick) break
+          draft.consumables.push({ ...pick, id: `${pick.id}-seance-${Date.now()}` })
+          logs.push(`${joker.name}: created ${pick.name}`)
+          break
+        }
+        case "level-discarded-hand": {
+          const hand = context?.handName
+          if (!hand) break
+          const stat = draft.pokerHands.find((entry) => entry.name === hand)
+          if (!stat) break
+          stat.level += 1
+          stat.chips += stat.chipsPerLevel
+          stat.mult += stat.multPerLevel
+          logs.push(`${joker.name}: ${stat.name} → lv.${stat.level}`)
+          break
+        }
+        case "money-if-faces": {
+          if ((context?.faceCount ?? 0) < hook.faces) break
+          draft.money += hook.dollars
+          logs.push(`${joker.name}: +$${hook.dollars}`)
+          break
+        }
+        case "copy-self": {
+          if (draft.jokers.length >= draft.jokerSlots) break
+          draft.jokers.push({ ...joker, id: `${joker.id}-copy-${Date.now()}` })
+          logs.push(`${joker.name}: duplicated`)
+          break
+        }
+        case "negative-consumable": {
+          if (draft.consumables.length === 0) break
+          const pick = draft.consumables[Math.floor(Math.random() * draft.consumables.length)]
+          if (!pick) break
+          draft.consumables.push({ ...pick, id: `${pick.id}-perkeo-${Date.now()}` })
+          logs.push(`${joker.name}: Negative copy of ${pick.name}`)
+          break
+        }
       }
     }
   }
@@ -598,9 +933,42 @@ function runJokerHooks(draft: BalatroState, on: JokerHook["on"]): string[] {
     for (const joker of draft.jokers) {
       const effect = joker.effect
       if (!effect) continue
-      if (effect.kind === "money-per-round" || effect.kind === "round-money") {
-        draft.money += effect.value
-        logs.push(`${joker.name}: +$${effect.value}`)
+      switch (effect.kind) {
+        case "money-per-round":
+        case "round-money":
+          draft.money += effect.value
+          logs.push(`${joker.name}: +$${effect.value}`)
+          break
+        case "money-per-round-scaling": {
+          const payout = effect.base + (joker.scaling ?? 0)
+          draft.money += payout
+          logs.push(`${joker.name}: +$${payout}`)
+          break
+        }
+        case "money-per-planet": {
+          const payout = effect.value * draft.planetsUsed.length
+          if (payout > 0) {
+            draft.money += payout
+            logs.push(`${joker.name}: +$${payout} (${draft.planetsUsed.length} Planets)`)
+          }
+          break
+        }
+        case "interest-per-5": {
+          const payout = effect.value * Math.floor(draft.money / 5)
+          if (payout > 0) {
+            draft.money += payout
+            logs.push(`${joker.name}: +$${payout} interest`)
+          }
+          break
+        }
+        case "money-per-discard-left": {
+          const payout = effect.value * draft.discardsLeft
+          if (payout > 0) {
+            draft.money += payout
+            logs.push(`${joker.name}: +$${payout} (${draft.discardsLeft} discards)`)
+          }
+          break
+        }
       }
     }
   }
@@ -636,8 +1004,14 @@ export function jokerStatus(joker: JokerCard, ctx?: JokerContext): JokerStatus {
   if (!ctx) {
     return { active: true, amount: describeEffect(effect), reason: "" }
   }
+  const rules = handRules()
   const { handName, played } = ctx
+  // Counts mirror scoring: individual Jokers only see the cards that score.
+  const scoring = scoringCards(played, rules)
   const playedLength = played.length
+  const heldFaces = ctx.held.filter((card) => isFaceCard(card, rules)).length
+  const playedFaces = scoring.filter((card) => isFaceCard(card, rules)).length
+  const ongoingX = joker.xScaling ?? 1
   switch (effect.kind) {
     case "flat-mult":
       return { active: true, amount: `+${effect.value} Mult`, reason: "" }
@@ -653,14 +1027,18 @@ export function jokerStatus(joker: JokerCard, ctx?: JokerContext): JokerStatus {
       return handName === effect.hand
         ? { active: true, amount: `+${effect.value} Chips`, reason: handName }
         : { active: false, amount: `+${effect.value} Chips`, reason: `needs ${effect.hand}` }
+    case "xmult-hand":
+      return handName === effect.hand
+        ? { active: true, amount: `X${effect.value} Mult`, reason: handName }
+        : { active: false, amount: `X${effect.value} Mult`, reason: `needs ${effect.hand}` }
     case "suit-mult": {
-      const count = played.filter((card) => card.suit === effect.suit).length
+      const count = scoring.filter((card) => suitGroup(card.suit, rules) === suitGroup(effect.suit, rules)).length
       return count > 0
         ? { active: true, amount: `+${effect.value * count} Mult`, reason: `${count} matching` }
         : { active: false, amount: `+${effect.value} Mult`, reason: "no matching suit" }
     }
     case "suit-chips": {
-      const count = played.filter((card) => card.suit === effect.suit).length
+      const count = scoring.filter((card) => suitGroup(card.suit, rules) === suitGroup(effect.suit, rules)).length
       return count > 0
         ? { active: true, amount: `+${effect.value * count} Chips`, reason: `${count} matching` }
         : { active: false, amount: `+${effect.value} Chips`, reason: "no matching suit" }
@@ -676,22 +1054,65 @@ export function jokerStatus(joker: JokerCard, ctx?: JokerContext): JokerStatus {
     case "rank-mult":
     case "rank-chips":
     case "rank-chips-mult": {
-      const count = played.filter((card) => effect.ranks.includes(card.rank)).length
+      const count = scoring.filter((card) => effect.ranks.includes(card.rank)).length
       return count > 0
         ? { active: true, amount: describeEffect(effect, count), reason: `${count} matching` }
         : { active: false, amount: describeEffect(effect), reason: "no matching rank" }
     }
     case "face-mult":
-    case "face-chips": {
-      const count = ctx.played.filter((card) => FACE_RANKS.has(card.rank)).length
-      return count > 0
-        ? { active: true, amount: describeEffect(effect, count), reason: `${count} face cards` }
+    case "face-chips":
+      return playedFaces > 0
+        ? { active: true, amount: describeEffect(effect, playedFaces), reason: `${playedFaces} face cards` }
         : { active: false, amount: describeEffect(effect), reason: "no face cards" }
+    case "xmult-played-rank": {
+      const count = scoring.filter((card) => effect.ranks.includes(card.rank)).length
+      return count > 0
+        ? { active: true, amount: `X${Math.round(effect.value ** count * 100) / 100} Mult`, reason: `${count} matching` }
+        : { active: false, amount: `X${effect.value} Mult`, reason: "no matching rank" }
+    }
+    case "suit-xmult": {
+      const tracked = joker.trackedSuit
+      const count = tracked
+        ? scoring.filter((card) => suitGroup(card.suit, rules) === suitGroup(tracked, rules)).length
+        : 0
+      return count > 0
+        ? { active: true, amount: `X${Math.round(effect.value ** count * 100) / 100} Mult`, reason: `${count} ${SUIT_SYMBOL[tracked!]}` }
+        : { active: false, amount: `X${effect.value} Mult`, reason: tracked ? `needs ${SUIT_SYMBOL[tracked]}` : "no suit tracked" }
+    }
+    case "rank-suit-xmult": {
+      const tracked = joker.trackedSuit
+      const rank = joker.trackedRank
+      const count =
+        tracked && rank
+          ? scoring.filter((card) => card.rank === rank && suitGroup(card.suit, rules) === suitGroup(tracked, rules)).length
+          : 0
+      const label = rank && tracked ? `${rank}${SUIT_SYMBOL[tracked]}` : "no card tracked"
+      return count > 0
+        ? { active: true, amount: `X${Math.round(effect.value ** count * 100) / 100} Mult`, reason: `${count} ${label}` }
+        : { active: false, amount: `X${effect.value} Mult`, reason: label }
     }
     case "discards-chips":
       return { active: true, amount: `+${effect.perDiscard * state.discardsLeft} Chips`, reason: `${state.discardsLeft} discards` }
     case "deck-chips":
       return { active: true, amount: `+${effect.perCard * state.deckRemaining.length} Chips`, reason: `${state.deckRemaining.length} in deck` }
+    case "deck-stone-chips": {
+      const stones = state.fullDeck.filter((card) => isStoneCard(card)).length
+      return { active: stones > 0, amount: `+${effect.perCard * stones} Chips`, reason: `${stones} Stone cards` }
+    }
+    case "deck-steel-xmult": {
+      const steels = state.fullDeck.filter((card) => enhancementKind(card).startsWith("steel")).length
+      return { active: steels > 0, amount: `X${Math.round((1 + effect.perCard * steels) * 100) / 100} Mult`, reason: `${steels} Steel cards` }
+    }
+    case "deck-erosion-mult": {
+      const missing = Math.max(0, effect.threshold - state.fullDeck.length)
+      return { active: missing > 0, amount: `+${effect.perCard * missing} Mult`, reason: `${missing} missing` }
+    }
+    case "deck-enhanced-xmult": {
+      const enhanced = state.fullDeck.filter((card) => Boolean(card.enhancement)).length
+      return enhanced >= effect.threshold
+        ? { active: true, amount: `X${effect.value} Mult`, reason: `${enhanced} Enhanced` }
+        : { active: false, amount: `X${effect.value} Mult`, reason: `${enhanced}/${effect.threshold} Enhanced` }
+    }
     case "held-king-xmult": {
       const kings = ctx.held.filter((card) => card.rank === "K").length
       return kings > 0
@@ -700,14 +1121,45 @@ export function jokerStatus(joker: JokerCard, ctx?: JokerContext): JokerStatus {
     }
     case "growth-on-hand":
     case "growth-on-discard":
-    case "growth-on-skip": {
+    case "growth-on-skip":
+    case "mult-decay-per-round":
+    case "mult-growth-hand-discard":
+    case "mult-growth-no-face":
+    case "mult-per-reroll": {
+      const scaling = joker.scaling ?? (effect.kind === "mult-decay-per-round" ? effect.start : 0)
+      return { active: true, amount: `+${scaling} Mult`, reason: effect.kind === "mult-decay-per-round" ? `${effect.decay}/round` : `${scaling} stacks` }
+    }
+    case "chips-growth-hand":
+    case "chips-growth-rank":
+    case "chips-growth-suit-discard": {
       const scaling = joker.scaling ?? 0
+      return { active: true, amount: `+${scaling} Chips`, reason: `${scaling} stacks` }
+    }
+    case "mult-growth-hand": {
+      const active = handName === effect.hand
+      const scaling = joker.scaling ?? 0
+      return active
+        ? { active: true, amount: `+${scaling + effect.perPlay} Mult`, reason: handName }
+        : { active: scaling > 0, amount: `+${scaling} Mult`, reason: `needs ${effect.hand}` }
+    }
+    case "obelisk": {
+      const most = mostPlayedHand()
+      const current = handName === most ? 0 : (joker.xScaling ?? 1)
       return {
-        active: true,
-        amount: `+${scaling} Mult`,
-        reason: effect.label ?? `${scaling} stacks`,
+        active: handName !== most,
+        amount: `X${Math.round(Math.max(1, current) * 100) / 100} Mult`,
+        reason: handName === most ? `most played is ${most}` : `${handName} is not ${most}`,
       }
     }
+    case "xmult-decay-per-discard":
+      return { active: true, amount: `X${Math.round(Math.max(1, ongoingX) * 100) / 100} Mult`, reason: `${effect.decay}/discard` }
+    case "xmult-vampire":
+    case "xmult-per-sold":
+    case "xmult-per-jack":
+    case "xmult-destroyed-face":
+    case "xmult-per-discards":
+    case "xmult-growth-per-card":
+      return { active: true, amount: `X${Math.round(Math.max(1, ongoingX) * 100) / 100} Mult`, reason: `${Math.round(Math.max(1, ongoingX) * 100) / 100}X` }
     case "copy-left":
     case "copy-right": {
       const target = findCopyTarget(ctx.jokerIndex, effect.kind)
@@ -715,29 +1167,18 @@ export function jokerStatus(joker: JokerCard, ctx?: JokerContext): JokerStatus {
       const copied = jokerStatus(target, ctx)
       return { ...copied, reason: `copies ${target.name}` }
     }
-    case "money-per-round":
-    case "money-per-gold-card":
-      return { active: true, amount: `+$${effect.value}`, reason: "" }
     case "money-mult":
       return { active: true, amount: `+${effect.perDollar * Math.floor(state.money)} Mult`, reason: `$${Math.floor(state.money)}` }
     case "money-chips":
       return { active: true, amount: `+${effect.perDollar * Math.floor(state.money)} Chips`, reason: `$${Math.floor(state.money)}` }
-    case "round-money":
-      return { active: true, amount: `+$${effect.value}`, reason: "" }
-    case "hand-size":
-      return { active: true, amount: `${effect.amount >= 0 ? "+" : ""}${effect.amount} hand size`, reason: "" }
-    case "discards-per-round":
-      return { active: true, amount: `${effect.amount >= 0 ? "+" : ""}${effect.amount} discard/round`, reason: "" }
     case "final-hand-xmult":
       return state.handsLeft === 1
         ? { active: true, amount: `X${effect.value} Mult`, reason: "final hand" }
         : { active: false, amount: `X${effect.value} Mult`, reason: "needs final hand" }
-    case "first-face-xmult": {
-      const firstFace = ctx.played.find((card) => FACE_RANKS.has(card.rank))
-      return firstFace
+    case "first-face-xmult":
+      return playedFaces > 0
         ? { active: true, amount: `X${effect.value} Mult`, reason: "first face card" }
         : { active: false, amount: `X${effect.value} Mult`, reason: "no face card played" }
-    }
     case "four-card-chips":
       return playedLength === 4
         ? { active: true, amount: `+${effect.value} Chips`, reason: "exactly 4 cards" }
@@ -751,7 +1192,7 @@ export function jokerStatus(joker: JokerCard, ctx?: JokerContext): JokerStatus {
     case "held-card-rank-mult":
       return { active: true, amount: `+${effect.value} Mult per held card`, reason: "" }
     case "all-suits-xmult": {
-      const suits = new Set(played.map((card) => card.suit))
+      const suits = new Set(scoring.map((card) => suitGroup(card.suit, rules)))
       return suits.size === 4
         ? { active: true, amount: `X${effect.value} Mult`, reason: "all 4 suits" }
         : { active: false, amount: `X${effect.value} Mult`, reason: "needs all 4 suits" }
@@ -763,7 +1204,7 @@ export function jokerStatus(joker: JokerCard, ctx?: JokerContext): JokerStatus {
         : { active: false, amount: `X${effect.value} Mult`, reason: `${handName} not played yet` }
     }
     case "joker-sell-mult": {
-      const other = state.jokers.reduce((sum, other) => sum + (other === joker ? 0 : other.sellValue), 0)
+      const other = state.jokers.reduce((sum, entry) => sum + (entry === joker ? 0 : entry.sellValue), 0)
       return { active: other > 0, amount: `+${other} Mult`, reason: `${other} sell value` }
     }
     case "hand-played-count-mult": {
@@ -771,6 +1212,57 @@ export function jokerStatus(joker: JokerCard, ctx?: JokerContext): JokerStatus {
       const count = stat?.played ?? 0
       return { active: count > 0, amount: `+${count} Mult`, reason: `${handName} ×${count}` }
     }
+    case "xmult-held-suits": {
+      const allOk = ctx.held.length > 0 && ctx.held.every((card) => effect.suits.includes(card.suit))
+      return allOk
+        ? { active: true, amount: `X${effect.value} Mult`, reason: "held cards match" }
+        : { active: false, amount: `X${effect.value} Mult`, reason: "held cards do not match" }
+    }
+    case "xmult-per-skip": {
+      const multiplier = 1 + effect.perSkip * state.skips
+      return { active: state.skips > 0, amount: `X${Math.round(multiplier * 100) / 100} Mult`, reason: `${state.skips} skipped` }
+    }
+    case "mult-at-zero-discards":
+      return state.discardsLeft === 0
+        ? { active: true, amount: `+${effect.value} Mult`, reason: "no discards left" }
+        : { active: false, amount: `+${effect.value} Mult`, reason: `${state.discardsLeft} discards left` }
+    case "xmult-per-uncommon": {
+      const uncommon = state.jokers.filter((entry) => entry !== joker && entry.rarity === "Uncommon").length
+      const multiplier = effect.value ** uncommon
+      return uncommon > 0
+        ? { active: true, amount: `X${Math.round(multiplier * 100) / 100} Mult`, reason: `${uncommon} Uncommon` }
+        : { active: false, amount: `X${effect.value} Mult`, reason: "no Uncommon Jokers" }
+    }
+    case "xmult-club-and-other": {
+      const groups = new Set(scoring.map((card) => suitGroup(card.suit, rules)))
+      const hasClub = groups.has(suitGroup("C", rules))
+      const hasOther = [...groups].some((group) => group !== suitGroup("C", rules))
+      return hasClub && hasOther
+        ? { active: true, amount: `X${effect.value} Mult`, reason: "Club + another suit" }
+        : { active: false, amount: `X${effect.value} Mult`, reason: "needs Club + another suit" }
+    }
+    case "xmult-interval": {
+      // Loyalty Card counts every hand played this run, not per hand type.
+      const count = state.handsPlayed + 1
+      const active = count % effect.every === 0
+      return active
+        ? { active: true, amount: `X${effect.value} Mult`, reason: `hand ${count}` }
+        : { active: false, amount: `X${effect.value} Mult`, reason: `every ${effect.every} hands (${count})` }
+    }
+    case "money-held-face-chance":
+      return heldFaces > 0
+        ? { active: true, amount: `$${effect.dollars} · 1 in ${effect.odds}`, reason: `${heldFaces} face cards held` }
+        : { active: false, amount: `$${effect.dollars} · 1 in ${effect.odds}`, reason: "no face cards held" }
+    case "money-face-chance":
+      return playedFaces > 0
+        ? { active: true, amount: `$${effect.dollars} · 1 in ${effect.odds}`, reason: `${playedFaces} face cards` }
+        : { active: false, amount: `$${effect.dollars} · 1 in ${effect.odds}`, reason: "no face cards" }
+    case "money-hand-match":
+      return joker.trackedHand === handName
+        ? { active: true, amount: `+$${effect.dollars}`, reason: handName }
+        : { active: false, amount: `+$${effect.dollars}`, reason: `needs ${joker.trackedHand ?? "—"}` }
+    default:
+      return { active: true, amount: describeEffect(effect), reason: "" }
   }
 }
 
@@ -793,10 +1285,16 @@ function describeEffect(effect: JokerEffect, count = 1): string {
       return `+${effect.value} Mult (${effect.hand})`
     case "hand-chips":
       return `+${effect.value} Chips (${effect.hand})`
+    case "xmult-hand":
+      return `X${effect.value} Mult (${effect.hand})`
     case "suit-mult":
       return `+${effect.value} Mult (${effect.suit})`
     case "suit-chips":
       return `+${effect.value} Chips (${effect.suit})`
+    case "suit-xmult":
+      return `X${effect.value} Mult (tracked suit)`
+    case "rank-suit-xmult":
+      return `X${effect.value} Mult (tracked card)`
     case "small-hand-mult":
       return `+${effect.value} Mult (≤${effect.maxSize} cards)`
     case "joker-count-mult":
@@ -813,10 +1311,20 @@ function describeEffect(effect: JokerEffect, count = 1): string {
       return `+${effect.value * count} Mult`
     case "face-chips":
       return `+${effect.value * count} Chips`
+    case "xmult-played-rank":
+      return `X${effect.value} Mult per ${effect.ranks.join("/")}`
     case "discards-chips":
       return `+${effect.perDiscard} Chips per discard`
     case "deck-chips":
       return `+${effect.perCard} Chips per deck card`
+    case "deck-stone-chips":
+      return `+${effect.perCard} Chips per Stone card`
+    case "deck-steel-xmult":
+      return `X${effect.perCard} Mult per Steel card`
+    case "deck-erosion-mult":
+      return `+${effect.perCard} Mult per missing card`
+    case "deck-enhanced-xmult":
+      return `X${effect.value} Mult with ${effect.threshold}+ Enhanced cards`
     case "held-king-xmult":
       return `X${effect.value} Mult per King held`
     case "growth-on-hand":
@@ -825,24 +1333,120 @@ function describeEffect(effect: JokerEffect, count = 1): string {
       return `+${effect.perDiscard} Mult per discard`
     case "growth-on-skip":
       return `+${effect.perSkip} Mult per skipped Blind`
+    case "mult-decay-per-round":
+      return `+${effect.start} Mult, -${effect.decay} per round`
+    case "mult-growth-hand-discard":
+      return `+${effect.onHand} Mult per hand, ${effect.onDiscard} per discard`
+    case "mult-growth-no-face":
+      return `+${effect.perHand} Mult per face-free hand`
+    case "chips-growth-hand":
+      return `+${effect.perPlay} Chips on ${effect.hand}`
+    case "chips-growth-rank":
+      return `+${effect.perPlay} Chips per scored ${effect.rank}`
+    case "chips-growth-suit-discard":
+      return `+${effect.perCard} Chips per discarded tracked suit`
+    case "mult-growth-hand":
+      return `+${effect.perPlay} Mult on ${effect.hand}`
+    case "mult-per-reroll":
+      return `+${effect.perReroll} Mult per shop reroll`
+    case "obelisk":
+      return `X0.2 Mult per off-hand (${effect.perHand})`
+    case "xmult-decay-per-discard":
+      return `X${effect.start} Mult, -X${effect.decay} per discard`
+    case "xmult-vampire":
+      return `X0.1 Mult per Enhanced card (${effect.perCard})`
+    case "xmult-per-sold":
+      return `X0.25 Mult per card sold (${effect.perSold})`
+    case "xmult-per-jack":
+      return `X0.5 Mult per Jack discarded (${effect.perJack})`
+    case "xmult-destroyed-face":
+      return `X1 Mult per destroyed face card`
+    case "xmult-per-discards":
+      return `X1 Mult every ${effect.every} discards`
+    case "xmult-growth-per-card":
+      return `X0.25 Mult per card added (${effect.perCard})`
+    case "xmult-held-suits":
+      return `X${effect.value} Mult if held cards match`
+    case "xmult-per-skip":
+      return `X${effect.perSkip} Mult per skipped Blind`
+    case "mult-at-zero-discards":
+      return `+${effect.value} Mult with no discards`
+    case "xmult-per-uncommon":
+      return `X${effect.value} Mult per Uncommon Joker`
+    case "xmult-club-and-other":
+      return `X${effect.value} Mult with Club + other suit`
+    case "xmult-interval":
+      return `X${effect.value} Mult every ${effect.every} plays`
+    case "random-mult":
+      return `+0 to +${effect.max} Mult`
+    case "retrigger-final-hand":
+      return "retriggers final hand"
+    case "retrigger-face":
+      return "retriggers face cards"
+    case "retrigger-low-rank":
+      return "retriggers 2-5"
+    case "retrigger-first":
+      return `retriggers first card ×${effect.count}`
+    case "retrigger-held":
+      return "retriggers held cards"
+    case "retrigger-plays":
+      return `retriggers all cards for ${effect.count} hands`
     case "copy-left":
       return "copies the Joker to the left"
     case "copy-right":
       return "copies the Joker to the right"
     case "money-per-round":
       return `+$${effect.value} per round`
+    case "money-per-round-scaling":
+      return `+$${effect.base} per round (+$${effect.increase} per Boss)`
+    case "money-per-planet":
+      return `+$${effect.value} per unique Planet`
+    case "interest-per-5":
+      return `+$${effect.value} interest per $5`
+    case "money-per-discard-left":
+      return `+$${effect.value} per unused discard`
     case "money-per-gold-card":
       return `+$${effect.value} per Gold card`
     case "money-mult":
       return `+${effect.perDollar} Mult per $1`
     case "money-chips":
       return `+${effect.perDollar} Chips per $1`
+    case "money-held-face-chance":
+      return `$${effect.dollars} · 1 in ${effect.odds} per held face`
+    case "money-face-chance":
+      return `$${effect.dollars} · 1 in ${effect.odds} per face card`
+    case "chance-tarot-rank":
+      return `1 in ${effect.odds} per ${effect.rank} → Tarot`
+    case "chance-level-hand":
+      return `1 in ${effect.odds} to level the hand`
+    case "money-discard-rank":
+      return `+$${effect.dollars} per discarded tracked rank`
+    case "money-hand-match":
+      return `+$${effect.dollars} on the tracked hand`
+    case "money-on-boss-trigger":
+      return `+$${effect.dollars} when the Boss triggers`
+    case "chance-destroy-self":
+      return `1 in ${effect.odds} to be destroyed`
+    case "flat-mult-chance-destroy":
+      return `+${effect.value} Mult · 1 in ${effect.odds} destroyed`
     case "round-money":
       return `+$${effect.value}`
     case "hand-size":
       return `${effect.amount >= 0 ? "+" : ""}${effect.amount} hand size`
     case "discards-per-round":
       return `${effect.amount >= 0 ? "+" : ""}${effect.amount} discard per round`
+    case "stat-mods": {
+      const parts: string[] = []
+      if (effect.handSize) parts.push(`${effect.handSize > 0 ? "+" : ""}${effect.handSize} hand size`)
+      if (effect.hands) parts.push(`${effect.hands > 0 ? "+" : ""}${effect.hands} hands`)
+      if (effect.discards) parts.push(`${effect.discards > 0 ? "+" : ""}${effect.discards} discards`)
+      if (effect.jokerSlots) parts.push(`${effect.jokerSlots > 0 ? "+" : ""}${effect.jokerSlots} Joker slots`)
+      return parts.join(", ") || "no stat change"
+    }
+    case "hand-size-decay":
+      return `+${effect.start} hand size, -${effect.decay}/round`
+    case "chips-with-hand-size":
+      return `+${effect.chips} Chips, -${effect.handSize} hand size`
     case "final-hand-xmult":
       return `X${effect.value} Mult on final hand`
     case "first-face-xmult":
@@ -861,20 +1465,65 @@ function describeEffect(effect: JokerEffect, count = 1): string {
       return "adds other Jokers' sell value to Mult"
     case "hand-played-count-mult":
       return "adds times this hand was played to Mult"
+    case "hiker":
+      return `+${effect.chips} Chips permanently per card`
+    case "midas-mask":
+      return "played face cards become Gold"
+    case "four-fingers":
+      return "Flushes/Straights with 4 cards"
+    case "shortcut":
+      return "Straights may skip 1 rank"
+    case "smeared":
+      return "suit pairs count together"
+    case "all-cards-face":
+      return "all cards count as face cards"
+    case "splash":
+      return "every played card scores"
+    case "double-probabilities":
+      return "doubles listed probabilities"
+    case "allow-duplicates":
+      return "cards may repeat"
+    case "free-planets":
+      return "Planet cards are free"
+    case "one-free-reroll":
+      return "1 free reroll per shop"
+    case "disable-boss":
+      return "disables Boss effects"
+    case "disable-boss-on-sell":
+      return "sell to disable the Boss"
+    case "create-tag-on-sell":
+      return `sell to gain ${effect.tag}`
+    case "duplicate-on-sell":
+      return "sell to duplicate a Joker"
+    case "prevent-death":
+      return "survives a fatal hand at 25%"
+    case "dna":
+      return "copies a single-card first hand"
+    case "sixth-sense":
+      return "single 6 destroys itself → Spectral"
+    case "trading-card":
+      return "single-card first discard → $3"
+    case "vagabond":
+      return "Tarot when playing at $4 or less"
+    case "superposition":
+      return "Ace + Straight → Tarot"
+    case "passive":
+      return "passive"
   }
 }
 
 // Jokers that trigger once per scored card are applied inside the per-card loop,
 // alongside the card's own enhancement bonuses.
-function perCardJokerBonus(card: PlayingCard) {
+function perCardJokerBonus(card: PlayingCard, rules: HandRules) {
   let chips = 0
   let mult = 0
   const sources: string[] = []
-  for (const joker of state.jokers) {
-    const effect = joker.effect
+  for (const [index, joker] of state.jokers.entries()) {
+    const effect = resolvedEffect(joker, index)
     if (!effect) continue
     let c = 0
     let m = 0
+    const face = isFaceCard(card, rules)
     switch (effect.kind) {
       case "rank-chips":
         if (effect.ranks.includes(card.rank)) c = effect.value
@@ -889,10 +1538,10 @@ function perCardJokerBonus(card: PlayingCard) {
         }
         break
       case "face-chips":
-        if (FACE_RANKS.has(card.rank)) c = effect.value
+        if (face) c = effect.value
         break
       case "face-mult":
-        if (FACE_RANKS.has(card.rank)) m = effect.value
+        if (face) m = effect.value
         break
     }
     if (c === 0 && m === 0) continue
@@ -904,16 +1553,49 @@ function perCardJokerBonus(card: PlayingCard) {
 }
 
 function scorePlayed(played: PlayingCard[], heldCards: PlayingCard[] = [], boss?: BossEffect) {
+  const rules = handRules()
   const hand = evaluateMockHand(played)
+  // Only the cards taking part in the hand score. Stone cards and Splash are
+  // folded in by `scoringCards`, matching the original's scoring_hand.
+  const scoring = scoringCards(played, rules)
   const steps: { source: string; chips: number; mult: number; detail: string }[] = []
   let luckyDollars = 0
+
+  // Retrigger sources gathered once so every played card can consult them.
+  const effects = state.jokers.map((joker, index) => ({ joker, effect: resolvedEffect(joker, index) }))
+  const retriggers = (card: PlayingCard, index: number): number => {
+    let extra = 0
+    for (const { effect } of effects) {
+      if (!effect) continue
+      switch (effect.kind) {
+        case "retrigger-final-hand":
+          if (state.handsLeft === 1) extra += 1
+          break
+        case "retrigger-face":
+          if (isFaceCard(card, rules)) extra += 1
+          break
+        case "retrigger-low-rank":
+          if (["2", "3", "4", "5"].includes(card.rank)) extra += 1
+          break
+        case "retrigger-first":
+          if (index === 0) extra += effect.count
+          break
+        case "retrigger-plays":
+          // Seltzer stores the hands it has left in `scaling`.
+          extra += 1
+          break
+      }
+    }
+    return extra
+  }
+  const heldRetrigger = effects.some(({ effect }) => effect?.kind === "retrigger-held") ? 2 : 1
 
   const baseChips = boss?.kind === "halve-base" ? Math.floor(hand.chips / 2) : hand.chips
   const baseMult = boss?.kind === "halve-base" ? Math.max(1, Math.floor(hand.mult / 2)) : hand.mult
   const scaled = { chips: baseChips, mult: baseMult }
   steps.push({ source: `Base (${hand.name})`, chips: scaled.chips, mult: scaled.mult, detail: "" })
 
-  for (const card of played) {
+  for (const [cardIndex, card] of scoring.entries()) {
     const label = `${card.rank}${SUIT_SYMBOL[card.suit]}`
     // Debuffed cards contribute nothing at all.
     if (isDebuffed(card, boss)) {
@@ -921,8 +1603,8 @@ function scorePlayed(played: PlayingCard[], heldCards: PlayingCard[] = [], boss?
       continue
     }
     const parts: string[] = []
-    // Red Seal retriggers the card, so every per-card bonus applies twice.
-    const triggers = sealKind(card).startsWith("red") ? 2 : 1
+    // Other effects may retrigger the card on top of its Red Seal.
+    const triggers = Math.max(1, retriggers(card, cardIndex) + 1) + (sealKind(card).startsWith("red") ? 1 : 0)
     for (let i = 0; i < triggers; i++) {
       const add = applyCard(card, scaled)
       if (add.addChips > 0) parts.push(`+${add.addChips} Chips`)
@@ -931,7 +1613,36 @@ function scorePlayed(played: PlayingCard[], heldCards: PlayingCard[] = [], boss?
       if (add.eMult > 0) parts.push(`+${add.eMult} Mult (Holo)`)
       if (add.xMult !== 1) parts.push(`X${add.xMult} Mult`)
 
-      const jokerBonus = perCardJokerBonus(card)
+      // Retrigger-sensitive Jokers: triboulet, ancient, idol, wee.
+      for (const { joker, effect } of effects) {
+        if (!effect) continue
+        let x = 1
+        switch (effect.kind) {
+          case "xmult-played-rank":
+            if (effect.ranks.includes(card.rank)) x = effect.value
+            break
+          case "suit-xmult":
+            if (joker.trackedSuit && suitGroup(card.suit, rules) === suitGroup(joker.trackedSuit, rules)) {
+              x = effect.value
+            }
+            break
+          case "rank-suit-xmult":
+            if (
+              joker.trackedRank === card.rank &&
+              joker.trackedSuit &&
+              suitGroup(card.suit, rules) === suitGroup(joker.trackedSuit, rules)
+            ) {
+              x = effect.value
+            }
+            break
+        }
+        if (x !== 1) {
+          scaled.mult *= x
+          parts.push(`X${x} Mult (${joker.name})`)
+        }
+      }
+
+      const jokerBonus = perCardJokerBonus(card, rules)
       if (jokerBonus.chips > 0) {
         scaled.chips += jokerBonus.chips
         parts.push(`+${jokerBonus.chips} Chips (${jokerBonus.sources.join(", ")})`)
@@ -952,38 +1663,43 @@ function scorePlayed(played: PlayingCard[], heldCards: PlayingCard[] = [], boss?
         parts.push(`+$${lucky.dollars} (Lucky)`)
       }
     }
-    if (triggers > 1) parts.push("(Red Seal)")
+    if (triggers > 1) parts.push(`(${triggers}x)`)
     steps.push({ source: label, chips: scaled.chips, mult: scaled.mult, detail: parts.join(" · ") })
   }
 
   // Steel cards left in hand multiply the total Mult; they never score chips.
   for (const card of heldCards) {
     if (!enhancementKind(card).startsWith("steel")) continue
-    const xMult = cardXMult(card, false)
-    scaled.mult *= xMult
-    steps.push({
-      source: `${card.rank}${SUIT_SYMBOL[card.suit]} (held)`,
-      chips: scaled.chips,
-      mult: scaled.mult,
-      detail: `X${xMult} Mult`,
-    })
+    for (let i = 0; i < heldRetrigger; i++) {
+      const xMult = cardXMult(card, false)
+      scaled.mult *= xMult
+      steps.push({
+        source: `${card.rank}${SUIT_SYMBOL[card.suit]} (held)`,
+        chips: scaled.chips,
+        mult: scaled.mult,
+        detail: `X${xMult} Mult`,
+      })
+    }
   }
 
   // Jokers score in slot order, each contributing per its own effect.
   let jokerMult = 0
+  const disabled = bossDisabledJoker(boss)
   for (const [jokerIndex, joker] of state.jokers.entries()) {
-    // Copy Jokers borrow the effect (and the counter) of their neighbour.
-    let effect = joker.effect
-    let source = joker
-    if (effect?.kind === "copy-left" || effect?.kind === "copy-right") {
-      const target = findCopyTarget(jokerIndex, effect.kind)
-      effect = target?.effect
-      if (target) source = target
-    }
+    if (disabled && joker.id === disabled.id) continue
+    const effect = resolvedEffect(joker, jokerIndex)
     if (!effect) continue
+    const source = effect === joker.effect ? joker : state.jokers.find((item) => item.effect === effect) ?? joker
+    if (joker.perishable && (joker.roundsHeld ?? 0) >= 5) continue
     let addChips = 0
     let addMult = 0
     let xMult = 1
+    // Cases that already folded `xScaling` into xMult opt out of the generic pass.
+    let xScalingConsumed = false
+    const rules = handRules()
+    // Counts follow the original: individual Jokers read the scoring cards,
+    // while size checks (Half Joker, Square Joker) read the whole play.
+    const faceCount = scoring.filter((card) => isFaceCard(card, rules)).length
     switch (effect.kind) {
       case "flat-mult":
         addMult = effect.value
@@ -1001,12 +1717,12 @@ function scorePlayed(played: PlayingCard[], heldCards: PlayingCard[] = [], boss?
         if (hand.name === effect.hand) addChips = effect.value
         break
       case "suit-mult": {
-        const count = played.filter((card) => card.suit === effect.suit).length
+        const count = scoring.filter((card) => suitGroup(card.suit, rules) === suitGroup(effect.suit, rules)).length
         addMult = effect.value * count
         break
       }
       case "suit-chips": {
-        const count = played.filter((card) => card.suit === effect.suit).length
+        const count = scoring.filter((card) => suitGroup(card.suit, rules) === suitGroup(effect.suit, rules)).length
         addChips = effect.value * count
         break
       }
@@ -1027,6 +1743,26 @@ function scorePlayed(played: PlayingCard[], heldCards: PlayingCard[] = [], boss?
       case "deck-chips":
         addChips = effect.perCard * state.deckRemaining.length
         break
+      case "deck-stone-chips": {
+        const stones = state.fullDeck.filter((card) => isStoneCard(card)).length
+        addChips = effect.perCard * stones
+        break
+      }
+      case "deck-steel-xmult": {
+        const steels = state.fullDeck.filter((card) => enhancementKind(card).startsWith("steel")).length
+        if (steels > 0) xMult = 1 + effect.perCard * steels
+        break
+      }
+      case "deck-erosion-mult": {
+        const missing = Math.max(0, effect.threshold - state.fullDeck.length)
+        addMult = effect.perCard * missing
+        break
+      }
+      case "deck-enhanced-xmult": {
+        const enhanced = state.fullDeck.filter((card) => Boolean(card.enhancement)).length
+        if (enhanced >= effect.threshold) xMult = effect.value
+        break
+      }
       case "held-king-xmult": {
         const kings = heldCards.filter((card) => card.rank === "K").length
         if (kings > 0) xMult = Math.pow(effect.value, kings)
@@ -1038,6 +1774,41 @@ function scorePlayed(played: PlayingCard[], heldCards: PlayingCard[] = [], boss?
       case "growth-on-skip":
         addMult = source.scaling ?? 0
         break
+      case "mult-decay-per-round":
+      case "mult-growth-hand-discard":
+      case "mult-growth-no-face":
+      case "mult-per-reroll":
+        addMult = source.scaling ?? (effect.kind === "mult-decay-per-round" ? effect.start : 0)
+        break
+      case "chips-growth-hand":
+      case "chips-growth-rank":
+      case "chips-growth-suit-discard":
+        addChips = source.scaling ?? 0
+        break
+      case "mult-growth-hand":
+        if (hand.name === effect.hand) addMult = (source.scaling ?? 0) + effect.perPlay
+        else addMult = source.scaling ?? 0
+        break
+      case "obelisk":
+        // Only pays while the hand is not the run's favourite.
+        if (hand.name !== mostPlayedHand()) {
+          xMult = Math.max(1, source.xScaling ?? 1)
+          xScalingConsumed = true
+        }
+        break
+      case "xmult-decay-per-discard":
+        xMult = Math.max(1, source.xScaling ?? effect.start)
+        xScalingConsumed = true
+        break
+      case "xmult-vampire":
+      case "xmult-per-sold":
+      case "xmult-per-jack":
+      case "xmult-destroyed-face":
+      case "xmult-per-discards":
+      case "xmult-growth-per-card":
+        xMult = Math.max(1, source.xScaling ?? 1)
+        xScalingConsumed = true
+        break
       case "money-mult":
         addMult = effect.perDollar * Math.floor(state.money)
         break
@@ -1048,7 +1819,7 @@ function scorePlayed(played: PlayingCard[], heldCards: PlayingCard[] = [], boss?
         if (state.handsLeft === 1) xMult = effect.value
         break
       case "first-face-xmult":
-        if (played.some((card) => FACE_RANKS.has(card.rank))) xMult = effect.value
+        if (faceCount > 0) xMult = effect.value
         break
       case "four-card-chips":
         if (played.length === 4) addChips = effect.value
@@ -1062,7 +1833,7 @@ function scorePlayed(played: PlayingCard[], heldCards: PlayingCard[] = [], boss?
         addMult = effect.value * heldCards.length
         break
       case "all-suits-xmult":
-        if (new Set(played.map((card) => card.suit)).size === 4) xMult = effect.value
+        if (new Set(scoring.map((card) => suitGroup(card.suit, rules))).size === 4) xMult = effect.value
         break
       case "repeat-hand-xmult": {
         const playedCount = state.pokerHands.find((h) => h.name === hand.name)?.played ?? 0
@@ -1075,16 +1846,151 @@ function scorePlayed(played: PlayingCard[], heldCards: PlayingCard[] = [], boss?
       case "hand-played-count-mult":
         addMult = state.pokerHands.find((h) => h.name === hand.name)?.played ?? 0
         break
-      // Passive effects (money, hand size) contribute nothing during scoring.
+      case "xmult-hand":
+        if (hand.name === effect.hand) xMult = effect.value
+        break
+      case "xmult-held-suits": {
+        const allOk = heldCards.every((card) => effect.suits.includes(card.suit))
+        if (allOk) xMult = effect.value
+        break
+      }
+      case "xmult-per-skip":
+        if (state.skips > 0) xMult = 1 + effect.perSkip * state.skips
+        break
+      case "mult-at-zero-discards":
+        if (state.discardsLeft === 0) addMult = effect.value
+        break
+      case "xmult-per-uncommon":
+        for (const other of state.jokers) {
+          if (other === joker) continue
+          if (other.rarity === "Uncommon") xMult *= effect.value
+        }
+        break
+      case "xmult-club-and-other": {
+        // Seeing Double compares Club cards against any other suit in the scoring hand.
+        const groups = scoring.map((card) => suitGroup(card.suit, rules))
+        const club = suitGroup("C", rules)
+        if (groups.includes(club) && groups.some((group) => group !== club)) xMult = effect.value
+        break
+      }
+      case "xmult-interval":
+        // Loyalty Card pays on every Nth hand played this run.
+        if ((state.handsPlayed + 1) % effect.every === 0) xMult = effect.value
+        break
+      case "random-mult":
+        addMult = Math.floor(Math.random() * (effect.max + 1))
+        break
+      case "flat-mult-chance-destroy":
+        addMult = effect.value
+        break
+      case "chips-with-hand-size":
+        addChips = effect.chips
+        break
+      case "money-face-chance":
+        if (faceCount > 0) {
+          for (let i = 0; i < faceCount; i++) if (Math.random() < 1 / effect.odds) luckyDollars += effect.dollars
+        }
+        break
+      case "money-held-face-chance": {
+        const faces = heldCards.filter((card) => isFaceCard(card, rules)).length
+        for (let i = 0; i < faces; i++) if (Math.random() < 1 / effect.odds) luckyDollars += effect.dollars
+        break
+      }
+      case "money-hand-match":
+        if (joker.trackedHand === hand.name) luckyDollars += effect.dollars
+        break
+      case "money-on-boss-trigger":
+        if (boss && boss.kind !== "extra-large") luckyDollars += effect.dollars
+        break
+      case "hiker":
+        for (const card of scoring) {
+          card.chips += effect.chips
+          const inDeck = state.fullDeck.find((entry) => entry.id === card.id)
+          if (inDeck) inDeck.chips += effect.chips
+        }
+        break
+      case "midas-mask":
+        for (const card of scoring) {
+          if (!isFaceCard(card, rules)) continue
+          if (!card.enhancement) {
+            card.enhancement = "Gold"
+            syncCardEffects(card)
+            const inDeck = state.fullDeck.find((entry) => entry.id === card.id)
+            if (inDeck) {
+              inDeck.enhancement = "Gold"
+              syncCardEffects(inDeck)
+            }
+          }
+        }
+        break
+      case "xmult-vampire": {
+        let enhanced = 0
+        for (const card of scoring) {
+          if (!card.enhancement) continue
+          enhanced += 1
+          card.enhancement = undefined
+          syncCardEffects(card)
+          const inDeck = state.fullDeck.find((entry) => entry.id === card.id)
+          if (inDeck) {
+            inDeck.enhancement = undefined
+            syncCardEffects(inDeck)
+          }
+        }
+        if (enhanced > 0) {
+          joker.xScaling = (joker.xScaling ?? 1) + effect.perCard * enhanced
+          xMult = joker.xScaling
+        }
+        break
+      }
+      // Passive effects (money, hand size, rules) contribute nothing during scoring.
       case "money-per-round":
+      case "money-per-round-scaling":
+      case "money-per-planet":
+      case "interest-per-5":
+      case "money-per-discard-left":
       case "money-per-gold-card":
       case "round-money":
       case "hand-size":
       case "discards-per-round":
+      case "stat-mods":
+      case "hand-size-decay":
+      case "retrigger-final-hand":
+      case "retrigger-face":
+      case "retrigger-low-rank":
+      case "retrigger-first":
+      case "retrigger-held":
+      case "retrigger-plays":
+      case "four-fingers":
+      case "shortcut":
+      case "smeared":
+      case "all-cards-face":
+      case "splash":
+      case "double-probabilities":
+      case "allow-duplicates":
+      case "chance-tarot-rank":
+      case "chance-level-hand":
+      case "money-discard-rank":
+      case "chance-destroy-self":
+      case "suit-xmult":
+      case "rank-suit-xmult":
+      case "xmult-played-rank":
+      case "free-planets":
+      case "one-free-reroll":
+      case "disable-boss":
+      case "disable-boss-on-sell":
+      case "create-tag-on-sell":
+      case "duplicate-on-sell":
+      case "prevent-death":
+      case "passive":
+      case "dna":
+      case "sixth-sense":
+      case "trading-card":
+      case "vagabond":
+      case "superposition":
         break
     }
     // x-mult growth hooks accumulate on the Joker and multiply here.
-    if (source.xScaling && source.xScaling > 1) xMult *= source.xScaling
+    if (!xScalingConsumed && source.xScaling && source.xScaling > 1) xMult *= source.xScaling
     if (addChips === 0 && addMult === 0 && xMult === 1) continue
     scaled.chips += addChips
     scaled.mult += addMult
@@ -1116,6 +2022,239 @@ function scorePlayed(played: PlayingCard[], heldCards: PlayingCard[] = [], boss?
   }
 }
 
+/**
+ * Updates every growth / decay Joker after a hand is played. Kept together so
+ * the counter rules stay in one place instead of scattering across the flow.
+ */
+function updateJokersOnHandPlayed(draft: BalatroState, handName: string, played: PlayingCard[]) {
+  const most = mostPlayedHand()
+  for (const joker of draft.jokers) {
+    const effect = joker.effect
+    if (!effect) continue
+    switch (effect.kind) {
+      case "growth-on-hand":
+        joker.scaling = (joker.scaling ?? 0) + effect.perPlay
+        break
+      case "mult-growth-hand-discard":
+        joker.scaling = (joker.scaling ?? 0) + effect.onHand
+        break
+      case "mult-growth-no-face": {
+        const rules = handRules()
+        const faces = played.filter((card) => isFaceCard(card, rules)).length
+        // Any face card resets the run of face-free hands.
+        joker.scaling = faces > 0 ? 0 : (joker.scaling ?? 0) + effect.perHand
+        break
+      }
+      case "chips-growth-hand":
+        if (handName === effect.hand) joker.scaling = (joker.scaling ?? 0) + effect.perPlay
+        break
+      case "chips-growth-rank": {
+        const count = played.filter((card) => card.rank === effect.rank).length
+        if (count > 0) joker.scaling = (joker.scaling ?? 0) + effect.perPlay * count
+        break
+      }
+      case "mult-growth-hand":
+        if (handName === effect.hand) joker.scaling = (joker.scaling ?? 0) + effect.perPlay
+        break
+      case "obelisk":
+        if (handName !== most) joker.xScaling = Math.round(((joker.xScaling ?? 1) + effect.perHand) * 100) / 100
+        else joker.xScaling = 1
+        break
+      case "xmult-destroyed-face":
+        // Counter is advanced when cards are destroyed, not when hands are played.
+        break
+      case "flat-mult-chance-destroy":
+        break
+    }
+  }
+}
+
+/** Applies end-of-round decay: Popcorn, Turtle Bean, Rental, Perishable. */
+function decayJokersOnRoundEnd(draft: BalatroState): string[] {
+  const logs: string[] = []
+  draft.jokers = draft.jokers.filter((joker) => {
+    const effect = joker.effect
+    if (!effect) return true
+    joker.roundsHeld = (joker.roundsHeld ?? 0) + 1
+    if (joker.rental) {
+      draft.money -= 3
+      logs.push(`${joker.name}: -$3 rent`)
+    }
+    switch (effect.kind) {
+      case "mult-decay-per-round": {
+        const next = Math.max(0, (joker.scaling ?? effect.start) - effect.decay)
+        joker.scaling = next
+        if (next <= 0) {
+          logs.push(`${joker.name}: melted away`)
+          return false
+        }
+        return true
+      }
+      case "hand-size-decay": {
+        const next = Math.max(0, (joker.scaling ?? effect.start) - effect.decay)
+        joker.scaling = next
+        if (next <= 0) {
+          logs.push(`${joker.name}: shrivelled away`)
+          return false
+        }
+        return true
+      }
+      case "flat-mult-chance-destroy": {
+        if (Math.random() < 1 / effect.odds) {
+          logs.push(`${joker.name}: destroyed`)
+          return false
+        }
+        return true
+      }
+    }
+    return true
+  })
+  return logs
+}
+
+/**
+ * Re-rolls the cards that "change every round": Ancient Joker's suit,
+ * The Idol's card, Mail-In Rebate's rank, Castle's suit and To Do List's hand.
+ */
+function retargetJokers(draft: BalatroState) {
+  const suits: Suit[] = ["S", "H", "C", "D"]
+  const ranks: Rank[] = ["A", "K", "Q", "J", "10", "9", "8", "7", "6", "5", "4", "3", "2"]
+  const hands = draft.pokerHands.map((hand) => hand.name)
+  const pick = <T,>(list: T[]): T => list[Math.floor(Math.random() * list.length)]!
+  for (const joker of draft.jokers) {
+    const kind = joker.effect?.kind
+    if (kind === "suit-xmult" || kind === "chips-growth-suit-discard") joker.trackedSuit = pick(suits)
+    if (kind === "rank-suit-xmult") {
+      joker.trackedSuit = pick(suits)
+      joker.trackedRank = pick(ranks)
+    }
+    if (kind === "money-discard-rank") joker.trackedRank = pick(ranks)
+    if (kind === "money-hand-match") joker.trackedHand = pick(hands)
+  }
+}
+
+/** Cerulean Bell keeps one card permanently selected while a panel is open. */
+function isForcedSelect(): boolean {
+  const blind = state.blinds[state.currentBlindIndex]
+  if (blind?.kind !== "boss" || bossSuppressed(state)) return false
+  return blind.effect?.kind === "forced-select" && state.phase === "playing"
+}
+
+/** Boss Blinds stop working when Chicot is held or Luchador was sold. */
+function bossSuppressed(draft: BalatroState): boolean {
+  if (draft.bossDisabled) return true
+  return draft.jokers.some((joker) => joker.effect?.kind === "disable-boss")
+}
+
+/** Hologram grows every time a playing card joins the run's deck. */
+function growOnCardAdded(draft: BalatroState) {
+  for (const joker of draft.jokers) {
+    const effect = joker.effect
+    if (effect?.kind !== "xmult-growth-per-card") continue
+    joker.xScaling = Math.round(((joker.xScaling ?? 1) + effect.perCard) * 100) / 100
+  }
+}
+
+/** Jokers that react to a hand being scored: card generation and payouts. */
+function applyJokerScoringEvents(
+  draft: BalatroState,
+  handName: string,
+  played: PlayingCard[],
+  firstHandOfRound: boolean,
+  boss?: BossEffect,
+) {
+  const rules = handRules()
+  const faceCount = played.filter((card) => isFaceCard(card, rules)).length
+  for (const joker of draft.jokers) {
+    const effect = joker.effect
+    if (!effect) continue
+    switch (effect.kind) {
+      case "chance-tarot-rank": {
+        if (draft.consumables.length >= draft.consumableSlots) break
+        const count = played.filter((card) => card.rank === effect.rank).length
+        const odds = doubledOdds(effect.odds)
+        let rolled = 0
+        for (let i = 0; i < count; i++) if (Math.random() < 1 / odds) rolled += 1
+        if (rolled === 0) break
+        const pool = CONSUMABLE_POOL.filter((item) => item.kind === "Tarot")
+        for (let i = 0; i < rolled; i++) {
+          if (draft.consumables.length >= draft.consumableSlots) break
+          const pick = pool[Math.floor(Math.random() * pool.length)]
+          if (pick) draft.consumables.push({ ...pick, id: `${pick.id}-ball-${Date.now()}-${i}` })
+        }
+        break
+      }
+      case "chance-level-hand": {
+        const stat = draft.pokerHands.find((entry) => entry.name === handName)
+        if (!stat) break
+        if (Math.random() >= 1 / doubledOdds(effect.odds)) break
+        stat.level += 1
+        stat.chips += stat.chipsPerLevel
+        stat.mult += stat.multPerLevel
+        break
+      }
+      case "money-face-chance": {
+        for (let i = 0; i < faceCount; i++) {
+          if (Math.random() < 1 / doubledOdds(effect.odds)) draft.money += effect.dollars
+        }
+        break
+      }
+      case "money-hand-match":
+        if (joker.trackedHand === handName) draft.money += effect.dollars
+        break
+      case "money-on-boss-trigger":
+        if (boss && !bossSuppressed(draft)) draft.money += effect.dollars
+        break
+      case "vagabond":
+        if (draft.money <= 4 && draft.consumables.length < draft.consumableSlots) {
+          const pool = CONSUMABLE_POOL.filter((item) => item.kind === "Tarot")
+          const pick = pool[Math.floor(Math.random() * pool.length)]
+          if (pick) draft.consumables.push({ ...pick, id: `${pick.id}-vagabond-${Date.now()}` })
+        }
+        break
+      case "superposition": {
+        const hasAce = played.some((card) => card.rank === "A")
+        if (!hasAce || handName !== "Straight") break
+        if (draft.consumables.length >= draft.consumableSlots) break
+        const pool = CONSUMABLE_POOL.filter((item) => item.kind === "Tarot")
+        const pick = pool[Math.floor(Math.random() * pool.length)]
+        if (pick) draft.consumables.push({ ...pick, id: `${pick.id}-superpos-${Date.now()}` })
+        break
+      }
+      case "dna":
+        if (firstHandOfRound && played.length === 1 && played[0]) {
+          const original = played[0]
+          const copy: PlayingCard = {
+            ...original,
+            id: `${original.id}-dna-${Date.now()}`,
+            effects: [...original.effects],
+          }
+          draft.fullDeck.push(copy)
+          draft.hand.push(copy)
+          growOnCardAdded(draft)
+        }
+        break
+      case "sixth-sense":
+        if (firstHandOfRound && played.length === 1 && played[0]?.rank === "6") {
+          const target = played[0]
+          draft.fullDeck = draft.fullDeck.filter((card) => card.id !== target.id)
+          if (draft.consumables.length < draft.consumableSlots) {
+            const pool = CONSUMABLE_POOL.filter((item) => item.kind === "Spectral")
+            const pick = pool[Math.floor(Math.random() * pool.length)]
+            if (pick) draft.consumables.push({ ...pick, id: `${pick.id}-sixth-${Date.now()}` })
+          }
+        }
+        break
+    }
+  }
+  runJokerHooks(draft, "hand-played", { handName, faceCount })
+}
+
+/** The most-played poker hand this run, used by Obelisk. */
+function mostPlayedHand(): string {
+  return state.pokerHands.reduce((best, hand) => (hand.played > best.played ? hand : best), state.pokerHands[0]!).name
+}
+
 const PLANET_HANDS: Record<string, string> = {
   Pluto: "High Card",
   Mercury: "Pair",
@@ -1141,7 +2280,24 @@ const NEEDS_TARGET = new Set<ConsumableEffect["kind"]>(["enhance", "change-suit"
 
 /** Finds a card by id in the hand, then the deck. */
 function findCard(draft: BalatroState, id: string): PlayingCard | undefined {
-  return draft.hand.find((card) => card.id === id) ?? draft.deckRemaining.find((card) => card.id === id)
+  return (
+    draft.hand.find((card) => card.id === id) ??
+    draft.deckRemaining.find((card) => card.id === id) ??
+    draft.fullDeck.find((card) => card.id === id)
+  )
+}
+
+/** Mirrors a change made to a live card onto the run's persistent copy. */
+function syncFullDeck(draft: BalatroState, card: PlayingCard) {
+  const stored = draft.fullDeck.find((entry) => entry.id === card.id)
+  if (!stored) return
+  stored.rank = card.rank
+  stored.suit = card.suit
+  stored.chips = card.chips
+  stored.enhancement = card.enhancement
+  stored.edition = card.edition
+  stored.seal = card.seal
+  syncCardEffects(stored)
 }
 
 /** Applies a consumable's effect, returning a short log line. */
@@ -1163,17 +2319,24 @@ function applyConsumableEffect(
       stat.level += 1
       stat.chips += effect.chips
       stat.mult += effect.mult
+      // Satellite remembers which Planets this run has used.
+      const planet = Object.entries(PLANET_HANDS).find(([, hand]) => hand === effect.hand)?.[0]
+      if (planet && !draft.planetsUsed.includes(planet)) draft.planetsUsed.push(planet)
       return `${effect.hand} → lv.${stat.level} (${stat.chips}×${stat.mult})`
     }
     case "enhance": {
       for (const card of targets) {
         card.enhancement = effect.enhancement
         syncCardEffects(card)
+        syncFullDeck(draft, card)
       }
       return targets.length > 0 ? `${effect.label} on ${targets.map(cardLabel).join(" ")}` : undefined
     }
     case "change-suit": {
-      for (const card of targets) card.suit = effect.suit
+      for (const card of targets) {
+        card.suit = effect.suit
+        syncFullDeck(draft, card)
+      }
       return targets.length > 0 ? `${effect.label} on ${targets.map(cardLabel).join(" ")}` : undefined
     }
     case "upgrade-rank": {
@@ -1185,6 +2348,7 @@ function applyConsumableEffect(
         const next = order[index + 1]!
         card.rank = next
         card.chips = RANK_CHIPS[next]
+        syncFullDeck(draft, card)
         changed.push(cardLabel(card))
       }
       return changed.length > 0 ? `rank up: ${changed.join(" ")}` : undefined
@@ -1193,6 +2357,7 @@ function applyConsumableEffect(
       const ids = new Set(targets.map((card) => card.id))
       draft.hand = draft.hand.filter((card) => !ids.has(card.id))
       draft.deckRemaining = draft.deckRemaining.filter((card) => !ids.has(card.id))
+      draft.fullDeck = draft.fullDeck.filter((card) => !ids.has(card.id))
       // Jokers that react to destroyed cards.
       if (targets.length > 0) runJokerHooks(draft, "card-destroyed")
       return targets.length > 0 ? `destroyed ${targets.map(cardLabel).join(" ")}` : undefined
@@ -1210,6 +2375,7 @@ function applyConsumableEffect(
       source.edition = template.edition
       source.seal = template.seal
       source.effects = [...template.effects]
+      syncFullDeck(draft, source)
       return `${before} → ${cardLabel(source)}`
     }
     case "money-double": {
@@ -1265,6 +2431,7 @@ function applyConsumableEffect(
       for (const card of targets) {
         card.seal = effect.seal
         syncCardEffects(card)
+        syncFullDeck(draft, card)
       }
       return targets.length > 0 ? `${effect.seal} Seal on ${targets.map(cardLabel).join(" ")}` : undefined
     }
@@ -1280,6 +2447,7 @@ function applyConsumableEffect(
       for (const card of targets) {
         card.edition = edition
         syncCardEffects(card)
+        syncFullDeck(draft, card)
       }
       return targets.length > 0 ? `${edition} on ${targets.map(cardLabel).join(" ")}` : undefined
     }
@@ -1295,6 +2463,8 @@ function applyConsumableEffect(
           effects: [...template.effects],
         }
         draft.deckRemaining.push(copy)
+        draft.fullDeck.push({ ...copy, effects: [...copy.effects] })
+        growOnCardAdded(draft)
         created.push(cardLabel(copy))
       }
       return created.length > 0 ? `copied ${cardLabel(template)} x${created.length}` : "deck is full"
@@ -1315,13 +2485,17 @@ function applyConsumableEffect(
       return `${target.name} \u2192 Negative \u00b7 hand size ${draft.handSize}`
     }
     case "convert-all-suit": {
-      for (const card of draft.hand) card.suit = effect.suit
+      for (const card of draft.hand) {
+        card.suit = effect.suit
+        syncFullDeck(draft, card)
+      }
       return `all hand cards \u2192 ${effect.suit}`
     }
     case "convert-all-rank": {
       for (const card of draft.hand) {
         card.rank = effect.rank
         card.chips = RANK_CHIPS[effect.rank]
+        syncFullDeck(draft, card)
       }
       return `all hand cards \u2192 ${effect.rank}`
     }
@@ -1338,7 +2512,11 @@ function applyConsumableEffect(
       for (let i = 0; i < effect.count && draft.hand.length > 0; i++) {
         const index = Math.floor(Math.random() * draft.hand.length)
         const [card] = draft.hand.splice(index, 1)
-        if (card) removed.push(cardLabel(card))
+        if (card) {
+          draft.fullDeck = draft.fullDeck.filter((entry) => entry.id !== card.id)
+          draft.deckRemaining = draft.deckRemaining.filter((entry) => entry.id !== card.id)
+          removed.push(cardLabel(card))
+        }
       }
       // Immolate pays out after clearing cards.
       if (effect.dollars) draft.money += effect.dollars
@@ -1460,6 +2638,7 @@ function shopConfigFor(draft: BalatroState): ShopConfig {
     telescope: draft.telescope,
     spectralInArcana: draft.spectralInArcana,
     firstShop: draft.round === 1 && draft.ante === 1,
+    allowDuplicates: draft.jokers.some((joker) => joker.effect?.kind === "allow-duplicates"),
   }
 }
 
@@ -1561,15 +2740,25 @@ function applyTagsOnCashOut(draft: BalatroState): { money: number; logs: { name:
 
 /** True when a card is debuffed by the active Boss Blind and scores nothing. */
 function isDebuffed(card: PlayingCard, boss: BossEffect | undefined): boolean {
-  if (!boss) return false
+  if (!boss || bossSuppressed(state)) return false
   switch (boss.kind) {
     case "debuff-suit":
       return card.suit === boss.suit
     case "debuff-face":
       return FACE_RANKS.has(card.rank)
+    case "clear-by-sell":
+      // Every card is debuffed until a Joker is sold.
+      return true
     default:
       return false
   }
+}
+
+/** Bosses that shut off a Joker for a hand: Crimson Heart picks one at random. */
+function bossDisabledJoker(boss: BossEffect | undefined): JokerCard | undefined {
+  if (!boss || boss.kind !== "joker-disabled" || bossSuppressed(state)) return undefined
+  if (state.jokers.length === 0) return undefined
+  return state.jokers[Math.floor(Math.random() * state.jokers.length)]
 }
 
 /**
@@ -1577,7 +2766,7 @@ function isDebuffed(card: PlayingCard, boss: BossEffect | undefined): boolean {
  * the play should be refused, or undefined when it is allowed.
  */
 function bossPlayError(boss: BossEffect | undefined, cards: PlayingCard[], handName: string, state: BalatroState): string | undefined {
-  if (!boss) return undefined
+  if (!boss || bossSuppressed(state)) return undefined
   switch (boss.kind) {
     case "require-exact-cards":
       if (cards.length !== boss.count) return `${state.blinds[state.currentBlindIndex]?.name}: must play exactly ${boss.count} cards`
@@ -1597,7 +2786,7 @@ function bossPlayError(boss: BossEffect | undefined, cards: PlayingCard[], handN
 
 /** Applies round-setup Boss effects when a blind is selected. */
 function applyBossSetup(draft: BalatroState, boss: BossEffect | undefined) {
-  if (!boss) return
+  if (!boss || bossSuppressed(draft)) return
   switch (boss.kind) {
     case "hand-size":
       draft.handSize = Math.max(1, draft.handSize + boss.amount)
@@ -1610,6 +2799,21 @@ function applyBossSetup(draft: BalatroState, boss: BossEffect | undefined) {
       draft.handsLeft = boss.count
       draft.maxHands = boss.count
       break
+    case "draw-three":
+      draft.handSize = 3
+      break
+    case "joker-flip": {
+      // Amber Acorn shuffles the Joker row so slot order stops matching intent.
+      const shuffled = [...draft.jokers]
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1))
+        const card = shuffled[i]!
+        shuffled[i] = shuffled[j]!
+        shuffled[j] = card
+      }
+      draft.jokers = shuffled
+      break
+    }
   }
 }
 
@@ -1686,13 +2890,20 @@ export const balatroStore = {
         draft.currentBlindIndex = 0
         draft.targetScore = draft.blinds[0].target
         draft.hand = []
-        draft.deckRemaining = createShuffledDeck(deckId)
+        draft.fullDeck = createFullDeck(deckId)
+        draft.deckRemaining = [...draft.fullDeck]
         draft.jokers = createStarterJokers()
         draft.consumables = createStarterConsumables(deckId)
         draft.tags = []
         draft.skips = 0
         draft.unusedDiscards = 0
         draft.handsPlayed = 0
+        draft.discardsUsed = 0
+        draft.jacksDiscarded = 0
+        draft.planetsUsed = []
+        draft.bossDisabled = false
+        draft.mrBonesUsed = false
+        draft.roundsSinceShop = 0
         draft.rerollFree = false
         draft.shopFree = false
         draft.extraVoucher = false
@@ -1726,6 +2937,7 @@ export const balatroStore = {
           draft.boughtVouchers.push(voucher.name)
         }
         draft.messages = []
+        retargetJokers(draft)
       }),
     )
     const deckName = deck?.name ?? deckId
@@ -1748,10 +2960,13 @@ export const balatroStore = {
         if (!blind) return
         blind.status = "current"
         draft.phase = "playing"
+        // Boss suppression only lasts while the Boss Blind is up (Luchador / Mr. Bones).
+        if (blind.kind !== "boss") draft.bossDisabled = false
         draft.score = 0
         draft.targetScore = blind.target
-        draft.handsLeft = draft.maxHands
-        draft.discardsLeft = draft.maxDiscards
+        const limits = roundLimits(draft)
+        draft.handsLeft = limits.hands
+        draft.discardsLeft = limits.discards
         // Boss effects can change hand size, hands or discards for the round.
         if (blind.kind === "boss") {
           draft.bossHandsPlayed = []
@@ -1765,8 +2980,10 @@ export const balatroStore = {
           draft.handSize += draft.nextHandSizeBonus
           draft.nextHandSizeBonus = 0
         }
-        draft.deckRemaining = createShuffledDeck(draft.deckId)
+        draft.deckRemaining = shuffleCards(draft.fullDeck.map((card) => ({ ...card, effects: [...card.effects] })))
         draft.hand = []
+        draft.jacksDiscarded = 0
+        draft.mrBonesUsed = false
         drawOrder = drawUpToHandSize(draft)
       }),
     )
@@ -1876,7 +3093,13 @@ export const balatroStore = {
   openCardSelect(mode: CardSelectState["mode"]) {
     if (state.animating) return
     if (state.phase !== (mode === "buy" ? "shop" : "playing")) return
-    setState("cardSelect", { mode, selectedIds: [], cursor: 0 })
+    // Cerulean Bell forces the first card to stay selected.
+    const forced = isForcedSelect()
+    setState("cardSelect", {
+      mode,
+      selectedIds: forced ? [state.hand[0]!.id] : [],
+      cursor: 0,
+    })
   },
 
   /** Opens the card selector so a Tarot can pick its target cards. */
@@ -1910,6 +3133,8 @@ export const balatroStore = {
     const sel = state.cardSelect
     const entry = selectableItems()[index]
     if (!sel || !entry) return
+    // Cerulean Bell locks the forced card in place: it can never be deselected.
+    if (isForcedSelect() && entry.id === state.hand[0]?.id && sel.selectedIds.includes(entry.id)) return
     setState(
       produce((draft) => {
         if (!draft.cardSelect) return
@@ -1959,6 +3184,7 @@ export const balatroStore = {
 
     pushMessage("user", `/play ${played.map(cardLabel).join(" ")} · ${handEval.name}`)
 
+    const firstHandOfRound = state.handsPlayed === 0
     let ended = false
     let phase = state.phase as GamePhase
     let cashOutSummary: {
@@ -1982,6 +3208,7 @@ export const balatroStore = {
         // Shattered glass cards leave the hand permanently.
         if (shatteredIds.size > 0) {
           draft.deckRemaining = draft.deckRemaining.filter((c) => !shatteredIds.has(c.id))
+          draft.fullDeck = draft.fullDeck.filter((c) => !shatteredIds.has(c.id))
         }
         // Blue Seal: create the Planet for the played hand (if there is room).
         for (let i = 0; i < blueSeals; i++) {
@@ -1991,12 +3218,19 @@ export const balatroStore = {
           if (!planet) break
           draft.consumables.push({ ...planet, id: `${planet.id}-blue-${Date.now()}-${i}` })
         }
-        // Growth Jokers gain a stack for each hand played.
+        // Growth Jokers update once per hand played.
+        updateJokersOnHandPlayed(draft, handEval.name, played)
+        // Seltzer retriggers for a limited number of hands, then disappears.
         for (const joker of draft.jokers) {
-          if (joker.effect?.kind === "growth-on-hand") {
-            joker.scaling = (joker.scaling ?? 0) + joker.effect.perPlay
-          }
+          if (joker.effect?.kind !== "retrigger-plays") continue
+          const left = (joker.scaling ?? joker.effect.count) - 1
+          joker.scaling = left
         }
+        draft.jokers = draft.jokers.filter(
+          (joker) => joker.effect?.kind !== "retrigger-plays" || (joker.scaling ?? 0) > 0,
+        )
+        // Scoring-event Jokers that create cards or pay out.
+        applyJokerScoringEvents(draft, handEval.name, played, firstHandOfRound, boss)
         // Boss effects that act after the hand settles.
         if (boss) {
           switch (boss.kind) {
@@ -2016,6 +3250,10 @@ export const balatroStore = {
                 const [removed] = draft.hand.splice(draft.hand.indexOf(pool[index]!), 1)
                 if (removed) pool.splice(index, 1)
               }
+              break
+            }
+            case "ox": {
+              if (handEval.name === mostPlayedHand()) draft.money = 0
               break
             }
             case "delevel-hand": {
@@ -2053,6 +3291,19 @@ export const balatroStore = {
           if (tagBonus.logs.length > 0) cashOutSummary.tagLogs = tagBonus.logs
           // Jokers that fire at the end of a round.
           const roundEndLogs = runJokerHooks(draft, "round-end")
+          // Per-round decay (Popcorn, Turtle Bean, Rent) runs after payouts.
+          roundEndLogs.push(...decayJokersOnRoundEnd(draft))
+          // Rocket grows its payout every time a Boss Blind falls.
+          if (blind?.kind === "boss") {
+            for (const joker of draft.jokers) {
+              if (joker.effect?.kind === "money-per-round-scaling") joker.scaling = (joker.scaling ?? 0) + joker.effect.increase
+              if (joker.effect?.kind === "xmult-per-sold") joker.xScaling = 1
+              if (joker.effect?.kind === "xmult-per-jack") {
+                joker.xScaling = 1
+                draft.jacksDiscarded = 0
+              }
+            }
+          }
           if (roundEndLogs.length > 0) cashOutSummary.hookLogs = roundEndLogs
 
           // Anaglyph Deck: each Boss Blind defeated grants a Double Tag.
@@ -2106,11 +3357,23 @@ export const balatroStore = {
             }
           }
         } else if (draft.handsLeft <= 0) {
-          draft.phase = "gameover"
-          ended = true
-        } else {
-          drawUpToHandSize(draft)
+          // Mr. Bones survives one losing hand at 25% of the target, then play
+          // simply ends: the Blind counts as defeated and the shop opens.
+          const bones = draft.jokers.find((entry) => entry.effect?.kind === "prevent-death")
+          if (bones && !draft.mrBonesUsed && draft.score >= draft.targetScore * 0.25) {
+            draft.mrBonesUsed = true
+            draft.jokers = draft.jokers.filter((entry) => entry !== bones)
+            const blind = draft.blinds[draft.currentBlindIndex]
+            if (blind) blind.status = "defeated"
+            draft.phase = "shop"
+            draft.rerollCost = 5
+            draft.shopItems = createShopItems(shopSeed++, shopConfigFor(draft))
+          } else {
+            draft.phase = "gameover"
+            ended = true
+          }
         }
+        if (draft.phase === "playing") drawUpToHandSize(draft)
         phase = draft.phase
       }),
     )
@@ -2182,16 +3445,51 @@ export const balatroStore = {
 
     let drawn: PlayingCard[] = []
     let purpleSeals = 0
+    let hookLogs: string[] = []
+    const firstDiscard = state.discardsUsed === 0
     setState(
       produce((draft) => {
         draft.cardSelect = undefined
         draft.discardsLeft -= 1
+        draft.discardsUsed += 1
+        if (firstDiscard) draft.handsPlayed
         // Growth Jokers gain a stack for each discard.
         for (const joker of draft.jokers) {
-          if (joker.effect?.kind === "growth-on-discard") {
-            joker.scaling = (joker.scaling ?? 0) + joker.effect.perDiscard
+          const effect = joker.effect
+          if (!effect) continue
+          if (effect.kind === "growth-on-discard") {
+            joker.scaling = (joker.scaling ?? 0) + effect.perDiscard
+          } else if (effect.kind === "mult-growth-hand-discard") {
+            joker.scaling = (joker.scaling ?? 0) + effect.onDiscard
+          } else if (effect.kind === "xmult-decay-per-discard") {
+            joker.xScaling = Math.round(Math.max(1, (joker.xScaling ?? effect.start) - effect.decay) * 100) / 100
+          } else if (effect.kind === "chips-growth-suit-discard" && joker.trackedSuit) {
+            const count = discarded.filter((card) => card.suit === joker.trackedSuit).length
+            if (count > 0) joker.scaling = (joker.scaling ?? 0) + effect.perCard * count
+          } else if (effect.kind === "xmult-per-jack") {
+            const jacks = discarded.filter((card) => card.rank === "J").length
+            if (jacks > 0) {
+              draft.jacksDiscarded += jacks
+              joker.xScaling = Math.round((1 + effect.perJack * draft.jacksDiscarded) * 100) / 100
+            }
+          } else if (effect.kind === "xmult-per-discards") {
+            if (draft.discardsUsed % effect.every === 0) {
+              joker.xScaling = Math.round((joker.xScaling ?? 1) * (1 + effect.value) * 100) / 100
+            }
+          } else if (effect.kind === "trading-card" && firstDiscard && discarded.length === 1) {
+            draft.money += 3
+            draft.fullDeck = draft.fullDeck.filter((card) => card.id !== discarded[0]!.id)
+            draft.deckRemaining = draft.deckRemaining.filter((card) => card.id !== discarded[0]!.id)
+          } else if (effect.kind === "money-discard-rank" && joker.trackedRank) {
+            const count = discarded.filter((card) => card.rank === joker.trackedRank).length
+            if (count > 0) {
+              draft.money += effect.dollars * count
+            }
           }
         }
+        hookLogs = runJokerHooks(draft, "discard", {
+          faceCount: discarded.filter((card) => FACE_RANKS.has(card.rank)).length,
+        })
         // Purple Seal: create a Tarot when this card is discarded (if there is room).
         purpleSeals = discarded.filter((card) => sealKind(card).startsWith("purple")).length
         for (let i = 0; i < purpleSeals; i++) {
@@ -2204,7 +3502,8 @@ export const balatroStore = {
       }),
     )
     const sealNote = purpleSeals > 0 ? ` · Purple Seal → +${purpleSeals} Tarot` : ""
-    pushMessage("dealer", formatDiscardResult(discarded, state.discardsLeft) + sealNote)
+    const hookNote = hookLogs.length > 0 ? ` · ${hookLogs.join(" · ")}` : ""
+    pushMessage("dealer", formatDiscardResult(discarded, state.discardsLeft) + sealNote + hookNote)
     const pending = new Set(drawn.map((card) => card.id))
     const visible = () => state.hand.filter((card) => !pending.has(card.id))
     const steps: RevealStep[] = [{ content: formatHandMessage(state, visible()), delay: DEAL_DELAY }]
@@ -2281,6 +3580,8 @@ export const balatroStore = {
         } else if (target.kind === "playing_card" && target.playingCard) {
           // Illusion Voucher stock goes straight into the deck.
           draft.deckRemaining.push({ ...target.playingCard, id: `${target.playingCard.id}-${Date.now()}` })
+          draft.fullDeck.push({ ...target.playingCard, id: `${target.playingCard.id}-deck-${Date.now()}` })
+          growOnCardAdded(draft)
         } else if (target.kind === "voucher" && target.voucher) {
           voucherLog = applyVoucher(draft, target.voucher, target.name)
           if (!draft.boughtVouchers.includes(target.name)) draft.boughtVouchers.push(target.name)
@@ -2323,6 +3624,7 @@ export const balatroStore = {
           }
           draft.phase = "pack"
           openedPack = true
+          runJokerHooks(draft, "pack-open")
         }
       }),
     )
@@ -2334,8 +3636,9 @@ export const balatroStore = {
   },
 
   rerollShop(): { ok: boolean; reason?: string } {
-    // D6 Tag makes the first reroll of the next shop free and does not raise the cost.
-    const free = state.rerollFree
+    // D6 Tag and Chaos the Clown make a reroll free without raising the price.
+    const chaos = state.jokers.some((joker) => joker.effect?.kind === "one-free-reroll")
+    const free = state.rerollFree || chaos
     // Reroll Surplus / Glut permanently discount every reroll.
     const base = Math.max(0, state.rerollCost - state.rerollDiscount)
     const cost = free ? 0 : base
@@ -2344,8 +3647,18 @@ export const balatroStore = {
       produce((draft) => {
         draft.money -= cost
         draft.rerollFree = false
+        // Chaos the Clown is spent once its free reroll is used.
+        if (chaos) {
+          draft.jokers = draft.jokers.filter((joker) => joker.effect?.kind !== "one-free-reroll")
+        }
         // The free reroll leaves the price where the shop opened it.
         if (!free) draft.rerollCost += 1
+        for (const joker of draft.jokers) {
+          if (joker.effect?.kind === "mult-per-reroll") {
+            joker.scaling = (joker.scaling ?? 0) + joker.effect.perReroll
+          }
+        }
+        runJokerHooks(draft, "shop-reroll")
         const refreshed = createShopItems(shopSeed++, shopConfigFor(draft))
         const kept = draft.shopItems.filter((i) => i.section !== "card")
         draft.shopItems = [...refreshed.filter((i) => i.section === "card"), ...kept]
@@ -2361,6 +3674,10 @@ export const balatroStore = {
     setState(
       produce((draft) => {
         draft.activePack = undefined
+        draft.discardsUsed = 0
+        draft.bossDisabled = false
+        runJokerHooks(draft, "shop-exit")
+        retargetJokers(draft)
         draft.round += 1
         if (draft.currentBlindIndex >= 2) {
           draft.ante += 1
@@ -2378,6 +3695,29 @@ export const balatroStore = {
         draft.phase = "blinds"
       }),
     )
+  },
+
+  /** Victory: carry the same run into Ante 9+ instead of ending it. */
+  endlessMode() {
+    if (state.phase !== "victory") return { ok: false, reason: "Run is over" }
+    setState(
+      produce((draft) => {
+        draft.maxAnte += 8
+        draft.phase = "shop"
+        draft.round += 1
+        draft.ante += 1
+        draft.currentBlindIndex = 0
+        draft.blinds = createBlinds(draft.ante)
+        draft.targetScore = draft.blinds[0]!.target
+        draft.discardsUsed = 0
+        draft.bossDisabled = false
+        draft.bossRerollsUsed = 0
+        draft.rerollCost = 5
+        draft.shopItems = createShopItems(shopSeed++, shopConfigFor(draft))
+      }),
+    )
+    pushDivider(`Ante ${state.ante}/${state.maxAnte} · Endless`)
+    return { ok: true }
   },
 
   pickPackOption(optionId: string, targetCardIds?: string[]): { ok: boolean; needsTarget?: boolean; done?: boolean } {
@@ -2399,6 +3739,8 @@ export const balatroStore = {
         } else if (opt.kind === "playing_card" && opt.playingCard) {
           // Standard packs add the chosen card straight into the deck.
           draft.deckRemaining.push({ ...opt.playingCard, id: `${opt.playingCard.id}-${Date.now()}` })
+          draft.fullDeck.push({ ...opt.playingCard, id: `${opt.playingCard.id}-deck-${Date.now()}` })
+          growOnCardAdded(draft)
         } else if (opt.name === "The Hermit") {
           draft.money += Math.min(20, draft.money)
         }
@@ -2444,14 +3786,62 @@ export const balatroStore = {
 
   sellJoker(index: number) {
     const joker = state.jokers[index]
-    if (!joker) return
+    if (!joker || joker.eternal) return
+    // Invisible Joker only duplicates after two full rounds.
+    if (joker.effect?.kind === "duplicate-on-sell" && (joker.roundsHeld ?? 0) < 2) return
+    let log: string | undefined
     setState(
       produce((draft) => {
         draft.jokers.splice(index, 1)
         draft.money += joker.sellValue
+        const effect = joker.effect
+        if (!effect) return
+        switch (effect.kind) {
+          case "disable-boss-on-sell":
+            draft.bossDisabled = true
+            log = "Boss Blind disabled"
+            break
+          case "create-tag-on-sell": {
+            const tag = TAG_POOL.find((entry) => entry.name === effect.tag)
+            if (tag) {
+              draft.tags.push({ ...tag, triggered: false })
+              log = `gained ${tag.name}`
+            }
+            break
+          }
+          case "duplicate-on-sell": {
+            if (draft.jokers.length >= draft.jokerSlots || draft.jokers.length === 0) break
+            const pick = draft.jokers[Math.floor(Math.random() * draft.jokers.length)]!
+            draft.jokers.push({
+              ...pick,
+              id: `${pick.id}-copy-${Date.now()}`,
+              hooks: pick.hooks ? [...pick.hooks] : undefined,
+            })
+            log = `duplicated ${pick.name}`
+            break
+          }
+          case "xmult-per-sold":
+            break
+          default:
+            break
+        }
+        // Campfire grows whenever any card is sold.
+        for (const other of draft.jokers) {
+          if (other.effect?.kind === "xmult-per-sold") {
+            other.xScaling = Math.round(((other.xScaling ?? 1) + other.effect.perSold) * 100) / 100
+          }
+        }
+        // Verdant Leaf lifts once any Joker is sold.
+        if (draft.blinds[draft.currentBlindIndex]?.effect?.kind === "clear-by-sell") {
+          draft.bossDisabled = true
+        }
+        runJokerHooks(draft, "joker-sold")
       }),
     )
-    pushMessage("dealer", formatLog(`Sold Joker **${joker.name}** (+$${joker.sellValue}) · Money: **$${state.money}**`))
+    pushMessage(
+      "dealer",
+      formatLog(`Sold Joker **${joker.name}** (+$${joker.sellValue})${log ? ` · ${log}` : ""} · Money: **$${state.money}**`),
+    )
     if (state.phase === "shop") {
       setState(produce((draft) => refreshLastMessageAtEnd(draft, "shop", formatShopMessage(draft))))
     }

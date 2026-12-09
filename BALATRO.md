@@ -540,7 +540,7 @@ Chips 32 × Mult 2 = **64** · Score 64 / 300
 | `/jokers` | 对局中 | 打开 `Jokers` 列表弹窗，查看详情并直接移动顺序、售出 | `esc` 关闭 |
 | `/consumables` | 对局中 | 打开 `Consumables` 列表弹窗，查看详情并直接使用、售出 | `esc` 关闭 |
 | `/status` | 对局中 | 打开只读总览对话框（Deck / Stake / Ante / Money / 剩余牌库 / Vouchers） | `esc` 关闭 |
-| `/endless`（待实现） | Victory | 进入无尽模式（Ante 9+） | 照常自动结算并进入商店 |
+| `/endless` | Victory | 进入无尽模式（Ante 9+，每 8 个 Ante 扩展一次上限） | 照常自动结算并进入商店 |
 | `/buy <序号>` | Shop | 购买对应序号的商品，可以写多个；不带序号时打开购买面板 | 原地更新商店气泡；买下卡包时打开开卡包弹窗 |
 | `/reroll` | Shop | 重掷商店的 Cards 分组 | 原地更新商店气泡 |
 | `/next` | Shop | 离开商店，进入下一个 Blind select | 打开盲注弹窗 |
@@ -671,13 +671,16 @@ Chips 32 × Mult 2 = **64** · Score 64 / 300
 - 牌型 12 种，含 Flush Five（160×16）、Flush House（140×14）、Five of a Kind（120×12）
 - 牌型等级计分，等级增量按牌型区分；盲注目标用原版累进表（Ante 1-8 固定，9+ 按原版公式）
 - 卡牌强化 8 种、Edition 5 种、Seal 4 种全部参与计分（含 Lucky 概率、Blue/Purple Seal 生成消耗牌、Glass 碎裂）
-- 小丑牌 66 张，按槽位顺序结算，38 种效果类型；带稀有度（Common / Uncommon / Rare），另有 12 张带被动钩子（盲注选中 / 回合结束 / 卡包跳过 / 消耗牌使用 / 牌被销毁）
+- 小丑牌 150 张全部实现，按槽位顺序结算，覆盖计分、成长/衰减、retrigger、手牌判定规则（Four Fingers / Shortcut / Smeared / Pareidolia / Splash）与被动钩子（盲注选中 / 回合结束 / 卡包打开 / 卡包跳过 / 消耗牌使用 / 弃牌 / 出牌 / 售出 / 商店 reroll）
+- 完整牌库持久化：`fullDeck` 记录整局持有的牌，Standard 卡包、Tarot 强化、Hiker、Midas Mask、Cryptid 等永久改动不会再随盲注重置
+- 可变目标小丑：Ancient Joker、The Idol、Castle、Mail-In Rebate、To Do List 每回合更新追踪的花色/点数/牌型
+- 每轮衰减与一次性资源：Popcorn、Ramen、Turtle Bean、Gros Michel、Chaos the Clown、Invisible Joker、Campfire、Yorick
 - 小丑成长型（`scaling` 计数器）与复制型（Blueprint / Brainstorm）
 - 被动收益小丑（Golden Joker / Cloud 9 / Egg / Gift Card 等）在回合结束时结算
 - Tag 24 种，分立即 / 下一商店 / 下一回合 / 结算四类时机
 - Voucher 32 种全部实现，含 `requires` 前置链；商店只提供未购买且前置已满足的 Voucher
 - Director's Cut / Retcon 可在 Boss Blind 出现后花 $10 重掷；前者每 Ante 1 次，后者不限次数，进新 Ante 时额度重置
-- Boss Blind 16 种 debuff（花色/人头禁用、出牌限制、基分减半、手牌数、弃牌数等）
+- Boss Blind 全部 25 种（外加原版 3 张 Finisher 作为超大目标接入）：花色/人头禁用、出牌限制、基分减半、手牌数与抽牌数、弃牌、金钱清零、随机禁用小丑、强制选牌、Joker 顺序打乱、卖牌解除 debuff 等
 - 15 个牌组（含 Checkered 双色、Erratic 随机、Plasma 平衡计分、Painted 手牌 +2）
 - 牌组自带 Voucher：Magic（Crystal Ball）、Nebula（Telescope）、Zodiac（Tarot Merchant + Planet Merchant + Overstock）
 - 需要目标牌的消耗牌自动切到选牌界面，按牌自身的 targetCount 限制选择数量
@@ -703,10 +706,10 @@ Chips 32 × Mult 2 = **64** · Score 64 / 300
 
 | 优先级 | 项目 | 缺口 | 说明 |
 |---|---|---|---|
-| P3 | **小丑牌补齐** | 66 / 150 | 剩余 84 张，多数需要独立状态机（如 Vampire 吸收强化）或概率系统 |
-| P4 | **Boss Blind 补齐** | 16 / 25 | 剩余 9 种依赖面朝下抽牌、逐牌视觉，终端形态难表达 |
-| P5 | **无尽模式** | — | `/endless` 未实现，Victory 后直接结束 |
-| P6 | **牌组补齐** | 15 / 16 | 缺 Challenge Deck（挑战模式专用） |
+| P3 | **小丑牌补齐** | 150 / 150 | 已完成 |
+| P4 | **Boss Blind 补齐** | 28 / 28 | 已完成（面朝下相关效果改写为等价的终端规则） |
+| P5 | **无尽模式** | 已完成 | `/endless` 从 Victory 进入，每 8 个 Ante 扩展一次上限 |
+| P6 | **牌组补齐** | 15 / 16 | 缺 Challenge Deck（挑战模式专用，需先有挑战模式） |
 
 ### 测试
 
@@ -717,3 +720,4 @@ Chips 32 × Mult 2 = **64** · Score 64 / 300
 - `consumables.test.ts` — Tarot / Planet / Spectral 效果
 - `tags-vouchers.test.ts` — Tag 与 Voucher 效果、商店生成、卡包内容、Boss 重掷
 - `jokers.test.ts` — 小丑效果与 `jokerStatus`
+- `expanded-jokers.test.ts` — 150 张小丑的完整性、条件 x-Mult、牌库计数、成长/衰减、retrigger、手牌规则、Boss 效果与无尽模式

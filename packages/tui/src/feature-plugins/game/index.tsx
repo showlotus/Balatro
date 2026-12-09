@@ -473,6 +473,22 @@ export default Plugin.define({
               },
             },
             {
+              id: "balatro.endless",
+              title: "Balatro Endless Mode",
+              description: "Continue this run into Endless Mode",
+              group: "Balatro",
+              palette: true,
+              slash: { name: "endless" },
+              run() {
+                const res = balatroStore.endlessMode()
+                if (!res.ok) {
+                  toast.show({ message: res.reason ?? "Cannot continue", variant: "warning" })
+                  return
+                }
+                dialogs.openBlinds()
+              },
+            },
+            {
               id: "balatro.status",
               title: "Balatro Run Status",
               description: "View current run status",
