@@ -5,7 +5,7 @@ import { For, batch, createEffect, createMemo, createSignal, onCleanup, type JSX
 import { useConfig } from "../config"
 import { useTheme } from "../context/theme"
 import { tint } from "../theme/color"
-import { coast, intensityAt } from "./tab-pulse"
+import { clamp, coast, intensityAt, smootherstep } from "./tab-pulse"
 import { logo } from "../logo"
 import { LOGO_COUNT, LOGO_LEFT, logoHue, logoPhase, setLogoPhase } from "./logo-flow"
 
@@ -17,6 +17,18 @@ const FPS = 30
 const RIPPLE_DURATION = 800
 const RIPPLE_HEAD = 2
 const RIPPLE_TAIL = 7
+const INTRO_HOLD_MS = 3000
+const INTRO_FADE_MS = 2000
+// One colour per letter, matching the static `logo-color` export.
+const PALETTE = [
+  [255, 92, 138],
+  [255, 159, 67],
+  [255, 217, 61],
+  [78, 203, 113],
+  [46, 204, 207],
+  [77, 121, 255],
+  [166, 107, 255],
+] as const
 const RIGHT_COLUMN = (logo.left[0]?.length ?? 0) + 1
 const GRID = {
   mark: [mark[0]?.length ?? 0, mark.length],
@@ -35,14 +47,29 @@ export function Logo() {
   const renderer = useRenderer()
   const config = useConfig()
   const [ripples, setRipples] = createSignal<Ripple[]>([])
+  // The opening frames show the static per-letter colours of `logo-color`, then
+  // cross-fade into the flowing palette. Starting from the shared phase replays
+  // the intro on every Home visit.
+  const introStart = logoPhase()
+  const intro = createMemo(() => clamp(((logoPhase() - introStart) * 1000 - INTRO_HOLD_MS) / INTRO_FADE_MS))
   const light = createMemo(() => {
     const base = theme.background.base
     return rgbToOklch(base.r, base.g, base.b).l > 0.5
   })
+  const still = createMemo(() => {
+    const value = light() ? 0.7 : 1
+    return Array.from({ length: COUNT }, (_, index) => {
+      const [r, g, b] = PALETTE[index % PALETTE.length]!
+      return RGBA.fromInts(Math.round(r * value), Math.round(g * value), Math.round(b * value))
+    })
+  })
   const colors = createMemo(() => {
     const value = light() ? 0.7 : 1
     const time = logoPhase()
-    return Array.from({ length: COUNT }, (_, index) => hsvToRgb(logoHue(index, time), 0.85, value))
+    const mix = smootherstep(intro())
+    return Array.from({ length: COUNT }, (_, index) =>
+      tint(still()[index]!, hsvToRgb(logoHue(index, time), 0.85, value), mix),
+    )
   })
   const crest = createMemo(() => (light() ? RGBA.fromInts(0, 0, 0) : RGBA.fromInts(255, 255, 255)))
   const layout = createMemo(() =>
