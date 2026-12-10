@@ -1,11 +1,12 @@
 import { Plugin } from "@opencode/plugin/tui"
-import { createEffect, on, onCleanup, onMount } from "solid-js"
+import { createEffect, on, onCleanup, onMount, Show } from "solid-js"
 import { registerCommandScope } from "../../context/command-scope"
 import { useClient } from "../../context/client"
 import { useData } from "../../context/data"
 import { useLocal } from "../../context/local"
 import { useToast } from "../../ui/toast"
 import { canRunCommand } from "./balatro/commands"
+import { BalatroDeckPanel } from "./balatro/deck-panel"
 import { createBalatroDialogs } from "./balatro/dialogs"
 import { activeSessionID, deletedSessions, setActiveSessionID } from "./balatro/session"
 import { BalatroSidebar } from "./balatro/sidebar"
@@ -181,6 +182,16 @@ export default Plugin.define({
     context.ui.slot({
       prepend: "session.composer.top",
       render: (props) => <BalatroSessionState context={context} sessionID={props.sessionID} />,
+    })
+
+    // The full-screen deck viewer, opened by /deck on the session route.
+    context.ui.slot({
+      append: "session.panel",
+      render: (panel) => (
+        <Show when={panel.name === "deck"}>
+          <BalatroDeckPanel close={panel.close} />
+        </Show>
+      ),
     })
 
     context.ui.slot({
@@ -485,6 +496,19 @@ export default Plugin.define({
               enabled: can("balatro.status"),
               run() {
                 dialogs.openStatus()
+              },
+            },
+            {
+              id: "balatro.deck",
+              title: "Balatro Deck",
+              description: "View every card in the deck grouped by suit",
+              group: "Balatro",
+              palette: true,
+              slash: { name: "deck" },
+              // A panel only exists on the session route, so the command needs one.
+              enabled: () => can("balatro.deck")() && context.ui.router.current().type === "session",
+              run() {
+                context.ui.panel.open("deck", { presentation: "fullscreen" })
               },
             },
             {

@@ -31,6 +31,7 @@ const allowed = (state: BalatroState) =>
     "balatro.jokers",
     "balatro.consumables",
     "balatro.status",
+    "balatro.deck",
     "balatro.endless",
     "balatro.sort",
   ].filter((id) => canRunCommand(id, state))

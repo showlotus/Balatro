@@ -32,6 +32,8 @@ export function canRunCommand(id: string, state: BalatroState): boolean {
       return active && state.consumables.length > 0
     case "balatro.status":
       return active
+    case "balatro.deck":
+      return active
     case "balatro.endless":
       return state.phase === "victory"
     case "balatro.sort":

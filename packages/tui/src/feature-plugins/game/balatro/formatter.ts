@@ -1,9 +1,30 @@
-import { SUIT_SYMBOL } from "./data"
+import { RANK_ORDER, SUIT_ORDER, SUIT_SYMBOL } from "./data"
 import { handLimit } from "./store"
-import type { BalatroState, CardEffectTag, PlayingCard, ShopItem } from "./types"
+import type { BalatroState, CardEffectTag, PlayingCard, ShopItem, Suit } from "./types"
 
 function formatCard(card: PlayingCard): string {
   return `${card.rank}${SUIT_SYMBOL[card.suit]}`
+}
+
+const SUIT_NAME: Record<Suit, string> = {
+  S: "Spades",
+  H: "Hearts",
+  C: "Clubs",
+  D: "Diamonds",
+}
+
+/** Identity of a card ignoring its id, for matching copies across piles. */
+function cardKey(card: PlayingCard): string {
+  return [card.rank, card.suit, card.enhancement, card.edition, card.seal].join("|")
+}
+
+function countKeys(cards: PlayingCard[]): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const card of cards) {
+    const key = cardKey(card)
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  return counts
 }
 
 export function formatNumber(value: number): string {
@@ -69,6 +90,75 @@ export function formatHandMessage(
 }
 
 export type PlayStep = { source: string; chips: number; mult: number; detail: string }
+
+export type Pile = "Hand" | "Draw" | "Played"
+
+/**
+ * Where each card of `fullDeck` sits right now. Cards are matched by rank, suit
+ * and effect fields rather than id: the shop and Booster packs push a copy into
+ * `deckRemaining` and `fullDeck` under two different ids.
+ */
+export function deckPiles(state: BalatroState): Map<string, Pile> {
+  const inHand = countKeys(state.hand)
+  const inDraw = countKeys(state.deckRemaining)
+  const piles = new Map<string, Pile>()
+  for (const card of state.fullDeck) {
+    const key = cardKey(card)
+    const handLeft = inHand.get(key) ?? 0
+    if (handLeft > 0) {
+      inHand.set(key, handLeft - 1)
+      piles.set(card.id, "Hand")
+      continue
+    }
+    const drawLeft = inDraw.get(key) ?? 0
+    if (drawLeft > 0) {
+      inDraw.set(key, drawLeft - 1)
+      piles.set(card.id, "Draw")
+      continue
+    }
+    piles.set(card.id, "Played")
+  }
+  return piles
+}
+
+/** Every card the run owns, grouped by suit, for the full-screen deck viewer. */
+export function formatDeckMessage(state: BalatroState, only?: Suit): string {
+  const piles = deckPiles(state)
+  const suits = (Object.keys(SUIT_ORDER) as Suit[])
+    .filter((suit) => only === undefined || suit === only)
+    .sort((a, b) => SUIT_ORDER[a] - SUIT_ORDER[b])
+  const lines: string[] = []
+  let index = 0
+  for (const suit of suits) {
+    const cards = state.fullDeck
+      .filter((card) => card.suit === suit)
+      .sort((a, b) => RANK_ORDER[b.rank] - RANK_ORDER[a.rank])
+    if (cards.length === 0) continue
+    if (lines.length > 0) lines.push("")
+    lines.push(`**${SUIT_SYMBOL[suit]} ${SUIT_NAME[suit]}** · ${cards.length}`)
+    lines.push("")
+    lines.push("| # | Card | Pile | Chips | Effects |")
+    lines.push("| :-: | :-: | :-: | :-: | :-- |")
+    for (const card of cards) {
+      index += 1
+      const effects = card.effects.length > 0 ? card.effects.map(formatEffectTag).join(" · ") : "—"
+      lines.push(`| ${index} | ${formatCard(card)} | ${piles.get(card.id)} | +${card.chips} | ${effects} |`)
+    }
+  }
+  if (lines.length === 0) return "The deck is empty."
+  const hand = state.hand.length
+  const draw = state.deckRemaining.length
+  lines.push("")
+  lines.push(`Hand ${hand} · Draw ${draw} · Played ${state.fullDeck.length - hand - draw}`)
+  return lines.join("\n")
+}
+
+/** How many cards of each suit the run owns, for the deck viewer's tabs. */
+export function deckSuitCounts(state: BalatroState): Record<Suit, number> {
+  const counts: Record<Suit, number> = { S: 0, H: 0, C: 0, D: 0 }
+  for (const card of state.fullDeck) counts[card.suit] += 1
+  return counts
+}
 
 export function formatPlayResult(input: {
   played: PlayingCard[]
