@@ -10,14 +10,15 @@ import { Keymap } from "../context/keymap"
 import { useTheme } from "../context/theme"
 import { useClient } from "../context/client"
 import { useLocal } from "../context/local"
+import { currentSessionNoun, scopedSessionTitle } from "../context/command-scope"
 import { createDebouncedSignal } from "../util/signal"
+import { Locale } from "../util/locale"
 import { useToast } from "../ui/toast"
 import { DialogSessionRename } from "./dialog-session-rename"
 import { Spinner } from "./spinner"
 import { errorMessage } from "../util/error"
 import { useSessionTabs } from "../context/session-tabs"
 import { useNewDesigns } from "../config"
-import { withTimestampedFallback } from "@opencode/util/session-title-fallback"
 
 export function DialogSessionList() {
   const dialog = useDialog()
@@ -31,6 +32,7 @@ export function DialogSessionList() {
   const toast = useToast()
   const [filter, setFilter] = createSignal("")
   const shortcuts = Keymap.useShortcuts()
+  const noun = currentSessionNoun
   const [search, setSearch] = createDebouncedSignal("", 150)
   const [toDelete, setToDelete] = createSignal<string>()
   // balatro: 触底无限加载的累积页（云端 fetch_page 分页）
@@ -93,9 +95,7 @@ export function DialogSessionList() {
     const query = filter().trim().toLowerCase()
     const sessions = data.session.list().filter((session) => session.time.archived === undefined)
     if (!query) return sessions
-    return sessions.filter(
-      (session) => !session.parentID && withTimestampedFallback(session).toLowerCase().includes(query),
-    )
+    return sessions.filter((session) => !session.parentID && scopedSessionTitle(session).toLowerCase().includes(query))
   })
   const sessions = createMemo(() => {
     const query = filter().trim()
@@ -113,14 +113,16 @@ export function DialogSessionList() {
   const searchState = createMemo(() => {
     const query = filter().trim()
     if (query !== search().trim() || searchResults.loading)
-      return { message: query ? "Searching sessions…" : "Loading sessions…", error: false }
+      return { message: query ? `Searching ${noun().plural}…` : `Loading ${noun().plural}…`, error: false }
     const result = searchResults()
     if (result?.query === query && result.error)
       return {
-        message: query ? "Could not search sessions. Change the search to try again." : "Could not load sessions.",
+        message: query
+          ? `Could not search ${noun().plural}. Change the search to try again.`
+          : `Could not load ${noun().plural}.`,
         error: true,
       }
-    return { message: query ? "No sessions found" : "No sessions available", error: false }
+    return { message: query ? `No ${noun().plural} found` : `No ${noun().plural} available`, error: false }
   })
 
   const quickSwitchHint = createMemo(() => {
@@ -150,9 +152,7 @@ export function DialogSessionList() {
       const deleting = toDelete() === session.id
       const attention = sessionTabs.status(session.id).attention
       return {
-        title: deleting
-          ? `Press ${shortcuts.get("session.delete")} again to confirm`
-          : withTimestampedFallback(session),
+        title: deleting ? `Press ${shortcuts.get("session.delete")} again to confirm` : scopedSessionTitle(session),
         value: session.id,
         category,
         bg: deleting ? theme.background.action.destructive.focused : undefined,
@@ -182,9 +182,9 @@ export function DialogSessionList() {
 
   return (
     <DialogSelect
-      title="Sessions"
+      title={Locale.titlecase(noun().plural)}
       searchInTitle
-      titlePlaceholder="Search sessions"
+      titlePlaceholder={`Search ${noun().plural}`}
       options={options()}
       onLoadMore={loadMore}
       skipFilter={true}
@@ -244,7 +244,7 @@ export function DialogSessionList() {
               .catch((error) => {
                 setToDelete(undefined)
                 toast.show({
-                  message: `Failed to delete session: ${errorMessage(error)}`,
+                  message: `Failed to delete ${noun().singular}: ${errorMessage(error)}`,
                   variant: "error",
                   duration: 5000,
                 })
@@ -257,7 +257,7 @@ export function DialogSessionList() {
           onTrigger: (option: { value: string }) => {
             // The row title may be the delete confirmation prompt, so prefill from the session itself.
             const session = sessions().find((session) => session.id === option.value)
-            DialogSessionRename.show(dialog, option.value, session && withTimestampedFallback(session))
+            DialogSessionRename.show(dialog, option.value, session && scopedSessionTitle(session))
           },
         },
       ]}

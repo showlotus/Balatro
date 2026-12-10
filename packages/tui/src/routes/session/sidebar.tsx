@@ -2,8 +2,8 @@ import { useData } from "../../context/data"
 import { createMemo, Show } from "solid-js"
 import { useTheme } from "../../context/theme"
 import { useConfig } from "../../config"
+import { scopedSessionTitle } from "../../context/command-scope"
 import { Slot } from "../../plugin/render"
-import { withTimestampedFallback } from "@opencode/util/session-title-fallback"
 import { TextAttributes } from "@opentui/core"
 import "../../component/title-shimmer"
 
@@ -34,7 +34,7 @@ export function Sidebar(props: { sessionID: string }) {
             fg={theme.text.base}
             rename={{
               pending: data.session.title.pending(props.sessionID),
-              title: withTimestampedFallback(session()),
+              title: scopedSessionTitle(session()),
             }}
             enabled={config.animations ?? true}
             backdrop={theme.background.raised.base}
@@ -44,7 +44,7 @@ export function Sidebar(props: { sessionID: string }) {
                 : TextAttributes.BOLD
             }
           >
-            {withTimestampedFallback(session())}
+            {scopedSessionTitle(session())}
           </title_shimmer>
         </box>
         <scrollbox

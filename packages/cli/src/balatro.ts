@@ -4,6 +4,7 @@ import { Global } from "@opencode/util/global"
 import { run } from "@opencode/tui"
 import { Context, Effect, FileSystem } from "effect"
 import { Config } from "./config"
+import { withBalatroDefaults } from "./config/balatro-defaults"
 import { OPENCODE_CHANNEL, OPENCODE_HIGHLIGHTS, OPENCODE_VERSION } from "./version"
 
 if (process.argv.includes("--version") || process.argv.includes("-v")) {
@@ -59,8 +60,8 @@ const program = Effect.gen(function* () {
     },
     config: {
       path: config.path,
-      get: () => runPromise(config.get()),
-      update: (update) => runPromise(config.update(update)),
+      get: () => runPromise(config.get()).then(withBalatroDefaults),
+      update: (update) => runPromise(config.update(update)).then(withBalatroDefaults),
     },
     packages: {
       prepare: async () => ({ directory: "" }),

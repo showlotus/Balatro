@@ -160,6 +160,7 @@ export function BalatroCardSelectPanel(props: { onOpenedPack?: () => void }) {
         enabled: () => sel()?.mode === "play" || sel()?.mode === "discard",
         run: () => confirm(true),
       },
+      { bind: "ctrl+n", run: () => undefined },
       { bind: "escape", title: "Cancel", group: "Balatro", run: () => balatroStore.closeCardSelect() },
     ],
   }))

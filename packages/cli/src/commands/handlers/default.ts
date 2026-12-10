@@ -4,6 +4,7 @@ import { run } from "@opencode/tui"
 import { Commands } from "../commands"
 import { Runtime } from "../../framework/runtime"
 import { Config } from "../../config"
+import { withBalatroDefaults } from "../../config/balatro-defaults"
 import { Context, Effect, FileSystem, Option, Queue, Schedule, Semaphore } from "effect"
 import { CliError } from "effect/cli"
 import { ServerConnection } from "../../services/server-connection"
@@ -134,8 +135,8 @@ export default Runtime.handler(Commands, (input) =>
       },
       config: {
         path: config.path,
-        get: () => runPromise(config.get()),
-        update: (update) => runPromise(config.update(update)),
+        get: () => runPromise(config.get()).then(withBalatroDefaults),
+        update: (update) => runPromise(config.update(update)).then(withBalatroDefaults),
       },
       updater: {
         remote: requestedServer !== undefined,

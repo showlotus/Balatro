@@ -127,7 +127,7 @@ function merge(...values: readonly (Info | undefined)[]) {
   )
 }
 
-function mergeRecords(base: object, overlay: object) {
+export function mergeRecords(base: object, overlay: object) {
   return Object.entries(overlay).reduce<Record<string, unknown>>(
     (result, [key, value]) => {
       result[key] = isRecord(result[key]) && isRecord(value) ? mergeRecords(result[key], value) : value

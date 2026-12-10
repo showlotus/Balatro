@@ -39,7 +39,7 @@ declare module "@opentui/keymap" {
   }
 }
 
-const MODE = { key: "opencode.mode", base: "base" } as const
+export const MODE = { key: "opencode.mode", base: "base" } as const
 
 type OpenTuiKeymap = Parameters<typeof KeymapProvider>[0]["keymap"]
 type Mode = ReturnType<typeof createMode>
@@ -218,6 +218,7 @@ function createLayer(input: () => KeymapLayer) {
   useBindings(() => {
     const layer = input()
     const { commands, bindings, mode, ...options } = layer
+    const disabled = currentCommandScopeConfig()?.disabled
     const grouped = groupCommands(commands)
     return {
       ...options,
@@ -260,13 +261,13 @@ function createLayer(input: () => KeymapLayer) {
           ...(command.group === undefined ? {} : { group: command.group }),
         })),
         ...grouped.named.flatMap((command) => {
-          if (command.bind === false) return []
+          if (command.bind === false || disabled?.has(command.id)) return []
           const configured = value.config.keybinds.get(command.id)
           if (configured.length) return configured
           if (typeof command.bind !== "string") return []
           return [{ key: command.bind, cmd: command.id }]
         }),
-        ...(bindings ?? []).flatMap((id) => value.config.keybinds.get(id)),
+        ...(bindings ?? []).flatMap((id) => (disabled?.has(id) ? [] : value.config.keybinds.get(id))),
       ],
     }
   })

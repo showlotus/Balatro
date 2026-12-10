@@ -12,16 +12,17 @@ import { useLocation } from "../context/location"
 import { useSessionTabs } from "../context/session-tabs"
 import { useTheme } from "../context/theme"
 import { Keymap } from "../context/keymap"
+import { currentCommandScopeConfig, currentSessionNoun, scopedSessionTitle } from "../context/command-scope"
 import { abbreviateHome } from "../runtime"
 import { useTuiPaths } from "../context/runtime"
 import { truncateFilePath } from "../ui/file-path"
 import { useToast } from "../ui/toast"
 import { errorMessage } from "../util/error"
 import { stringWidth } from "../util/string-width"
-import { withTimestampedFallback } from "@opencode/util/session-title-fallback"
 import { sessionStatusGutter } from "./dialog-session-list"
 import { Spinner } from "./spinner"
 import { projectName } from "../util/project"
+import { Locale } from "../util/locale"
 
 const RECENT_LIMIT = 8
 export const DialogOpenKey = Symbol("DialogOpen")
@@ -46,6 +47,8 @@ export function DialogOpen(props: { sessions: SessionInfo[]; onLoad: (sessions: 
   const paths = useTuiPaths()
   const dimensions = useTerminalDimensions()
   const shortcuts = Keymap.useShortcuts()
+  const openDialogTexts = () => currentCommandScopeConfig()?.openDialog
+  const sessionNoun = () => currentSessionNoun()
   const [filter, setFilter] = createSignal("")
   const [selectionMoved, setSelectionMoved] = createSignal(false)
   let closed = false
@@ -214,10 +217,10 @@ export function DialogOpen(props: { sessions: SessionInfo[]; onLoad: (sessions: 
         (data.session.status(session.id) === "running" ||
           data.session.family(session.id).some((id) => data.session.status(id) === "running"))
       return {
-        title: withTimestampedFallback(session),
+        title: scopedSessionTitle(session),
         searchText: `${session.id} ${session.location.directory}`,
         value: { type: "session", sessionID: session.id } as OpenTarget,
-        category: "Sessions",
+        category: Locale.titlecase(sessionNoun().plural),
         // "Recently opened" reads `viewed`; sessions never opened fall back to
         // the last update so every row still shows a time.
         footer: timeAgo(session.time.viewed ?? session.time.updated),
@@ -333,7 +336,9 @@ export function DialogOpen(props: { sessions: SessionInfo[]; onLoad: (sessions: 
               restore(previous)
             }}
             title={projectID() ? `${projectName(data.project.get(projectID()!)) ?? "Project"} / Worktrees` : "Open"}
-            placeholder={projectID() ? "Search worktrees…" : "Search sessions and projects…"}
+            placeholder={
+              projectID() ? "Search worktrees…" : (openDialogTexts()?.placeholder ?? "Search sessions and projects…")
+            }
             options={projectID() ? worktreeOptions() : options()}
             current={
               currentSessionID() ? ({ type: "session", sessionID: currentSessionID()! } as OpenTarget) : undefined
@@ -350,7 +355,7 @@ export function DialogOpen(props: { sessions: SessionInfo[]; onLoad: (sessions: 
             emptyView={
               <Show when={!recent.loading && !projects.loading}>
                 <box paddingLeft={DIALOG_LIST_INSET} paddingRight={DIALOG_LIST_INSET}>
-                  <text fg={theme.text.muted}>No recent sessions or projects</text>
+                  <text fg={theme.text.muted}>{openDialogTexts()?.empty ?? "No recent sessions or projects"}</text>
                 </box>
               </Show>
             }
@@ -367,12 +372,16 @@ export function DialogOpen(props: { sessions: SessionInfo[]; onLoad: (sessions: 
                     <Spinner color={theme.text.muted}>Loading worktrees…</Spinner>
                   </Show>
                   <Show when={!projectID() && (recent.loading || projects.loading)}>
-                    <Spinner color={theme.text.muted}>Refreshing sessions and projects…</Spinner>
+                    <Spinner color={theme.text.muted}>
+                      {openDialogTexts()?.refreshing ?? "Refreshing sessions and projects…"}
+                    </Spinner>
                   </Show>
                   <Show when={!projectID() && (recent() === false || projects() === false)}>
                     <text fg={theme.text.feedback.error.base}>
                       Could not refresh{" "}
-                      {recent() === false ? (projects() === false ? "sessions and projects" : "sessions") : "projects"}.
+                      {recent() === false
+                        ? sessionNoun().plural + (projects() === false ? " and projects" : "")
+                        : "projects"}.
                     </text>
                   </Show>
                 </box>
@@ -422,9 +431,10 @@ export function DialogOpen(props: { sessions: SessionInfo[]; onLoad: (sessions: 
                       ? "Loading worktrees…"
                       : "No matching worktrees"
                     : recent.loading || projects.loading || matched.loading
-                      ? "Searching sessions and projects…"
+                      ? (openDialogTexts()?.searching ?? "Searching sessions and projects…")
                       : shortcuts.get("session.list")
-                        ? `No matches · search all sessions with ${shortcuts.get("session.list")}`
+                        ? (openDialogTexts()?.noMatches(shortcuts.get("session.list")!) ??
+                          `No matches · search all sessions with ${shortcuts.get("session.list")}`)
                         : "No matches"}
                 </text>
               </box>

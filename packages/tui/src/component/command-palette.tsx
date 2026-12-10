@@ -18,7 +18,7 @@ export function CommandPaletteDialog() {
   const options = createMemo(() =>
     commands().flatMap((command) => {
       if (!command.id || !command.palette || command.id === COMMAND_PALETTE_COMMAND) return []
-      const footer = shortcuts.all(command.id)
+      const footer = shortcuts.get(command.id)
       return {
         title: command.title ?? command.id,
         description: command.description,

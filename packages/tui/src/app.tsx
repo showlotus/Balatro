@@ -660,23 +660,23 @@ function App() {
     if (!terminalTitleEnabled()) return
 
     if (route.data.type === "home") {
-      setTerminalTitle(renderer, "balatro")
+      setTerminalTitle(renderer, "Balatro")
       return
     }
 
     if (route.data.type === "session") {
       const title = session?.title
       if (!title || isFallbackTitle(title)) {
-        setTerminalTitle(renderer, "balatro")
+        setTerminalTitle(renderer, "Balatro")
         return
       }
 
-      setTerminalTitle(renderer, `DS | ${title.length > 40 ? title.slice(0, 37) + "…" : title}`)
+      setTerminalTitle(renderer, `Balatro | ${title.length > 40 ? title.slice(0, 37) + "…" : title}`)
       return
     }
 
     if (route.data.type === "plugin") {
-      setTerminalTitle(renderer, `DS | ${route.data.name}`)
+      setTerminalTitle(renderer, `Balatro | ${route.data.name}`)
     }
   })
 

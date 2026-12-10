@@ -1,6 +1,7 @@
 import { Plugin } from "@opencode/plugin/tui"
 import { createEffect, on, onCleanup, onMount, Show } from "solid-js"
-import { registerCommandScope } from "../../context/command-scope"
+import { registerCommandScope, type CommandOverride } from "../../context/command-scope"
+import { Keymap, MODE } from "../../context/keymap"
 import { useClient } from "../../context/client"
 import { useData } from "../../context/data"
 import { useLocal } from "../../context/local"
@@ -19,7 +20,6 @@ export const BALATRO_AGENT_ID = "balatro"
 const BALATRO_ALLOWED_COMMANDS = new Set([
   "session.list",
   "session.rename",
-  "session.export",
   "help.show",
   "theme.switch",
   "opencode.settings",
@@ -47,6 +47,8 @@ const BALATRO_DISABLED_COMMANDS = new Set([
   "session.undo",
   "session.redo",
   "messages.copy",
+  "session.copy",
+  "session.export",
   "session.aside",
   "prompt.skills",
   "session.interrupt",
@@ -65,6 +67,20 @@ const BALATRO_DISABLED_COMMANDS = new Set([
   "terminal.toggle",
   "terminal.select",
   "terminal.close",
+  "session.sidebar.toggle",
+  "session.quick_switch.1",
+  "session.quick_switch.2",
+  "session.quick_switch.3",
+  "session.quick_switch.4",
+  "session.quick_switch.5",
+  "session.quick_switch.6",
+  "session.quick_switch.7",
+  "session.quick_switch.8",
+  "session.quick_switch.9",
+  "pane.focus.left",
+  "pane.focus.right",
+  "prompt.queue",
+  "prompt.images.view",
   "plugins.list",
   "stats.open",
   "server.pair",
@@ -80,6 +96,27 @@ const BALATRO_DISABLED_COMMANDS = new Set([
   "app.debug",
   "app.console",
 ])
+const BALATRO_ALLOWED_SETTINGS = new Set([
+  "theme.name",
+  "theme.mode",
+  "animations",
+  "session.sidebar",
+  "session.scrollbar",
+  "scroll.speed",
+  "scroll.acceleration",
+  "mouse",
+  "terminal.title",
+  "terminal.copy",
+  "highlights",
+])
+const BALATRO_COMMAND_OVERRIDES: Record<string, CommandOverride> = {
+  "session.list": { title: "Switch game", group: "Game", suggested: false },
+  "session.rename": { title: "Rename game", group: "Game" },
+  "open.menu": { title: "Open game", group: "Game" },
+  "opencode.settings": { title: "Settings", suggested: false },
+  "theme.switch": { title: "Theme" },
+  "app.exit": { title: "Exit" },
+}
 
 let activeDialogs: ReturnType<typeof createBalatroDialogs> | undefined
 
@@ -201,6 +238,7 @@ export default Plugin.define({
         const client = useClient()
         const local = useLocal()
         const toast = useToast()
+        const keymap = Keymap.use()
 
         const unregisterScope = registerCommandScope(BALATRO_AGENT_ID, {
           filter: (command) =>
@@ -210,11 +248,40 @@ export default Plugin.define({
             ),
           disabled: BALATRO_DISABLED_COMMANDS,
           settings: false,
+          allowedSettings: BALATRO_ALLOWED_SETTINGS,
+          overrides: BALATRO_COMMAND_OVERRIDES,
           unknownSlashMessage: "Unknown balatro command",
           commandsOnly: true,
           plainInputMessage: "balatro accepts commands only · /balatro for the menu",
+          sessionNoun: { singular: "game", plural: "games" },
+          openDialog: {
+            placeholder: "Search games…",
+            refreshing: "Refreshing games…",
+            empty: "No recent games",
+            searching: "Searching games…",
+            noMatches: (shortcut) => `No matches · search all games with ${shortcut}`,
+          },
         })
         onCleanup(unregisterScope)
+        onCleanup(
+          keymap.intercept(
+            "key",
+            ({ event }) => {
+              if (keymap.mode.current() === MODE.base) return
+              const menuKey =
+                event.ctrl &&
+                !event.shift &&
+                !event.meta &&
+                !event.option &&
+                !event.super &&
+                (event.name.toLowerCase() === "m" || event.baseCode === 77 || event.baseCode === 109)
+              if (!menuKey) return
+              event.preventDefault()
+              event.stopPropagation()
+            },
+            { priority: 100 },
+          ),
+        )
 
         onCleanup(
           context.data.on("session.deleted", (event) => {
@@ -312,11 +379,11 @@ export default Plugin.define({
           commands: [
             {
               id: "balatro.menu",
-              title: "Balatro Menu",
-              description: "Open Balatro game menu",
+              title: "Balatro menu",
               group: "Balatro",
               palette: true,
               slash: { name: "balatro" },
+              bind: "ctrl+m",
               enabled: can("balatro.menu"),
               run() {
                 const state = ensureBalatroSession()
@@ -325,7 +392,7 @@ export default Plugin.define({
             },
             {
               id: "balatro.play",
-              title: "Balatro Play Cards",
+              title: "Play cards",
               description: "Open the card selector to play cards",
               group: "Balatro",
               palette: true,
@@ -349,7 +416,7 @@ export default Plugin.define({
             },
             {
               id: "balatro.buy",
-              title: "Balatro Buy",
+              title: "Buy",
               description: "Open the item selector",
               group: "Balatro",
               palette: true,
@@ -378,7 +445,7 @@ export default Plugin.define({
             },
             {
               id: "balatro.reroll",
-              title: "Balatro Reroll Shop",
+              title: "Reroll shop",
               description: "Reroll the shop",
               group: "Balatro",
               palette: true,
@@ -393,7 +460,7 @@ export default Plugin.define({
             },
             {
               id: "balatro.next",
-              title: "Balatro Next Round",
+              title: "Next round",
               description: "Leave the shop and pick the next blind",
               group: "Balatro",
               palette: true,
@@ -411,7 +478,7 @@ export default Plugin.define({
             },
             {
               id: "balatro.blinds",
-              title: "Balatro Blinds",
+              title: "Blinds",
               description: "View the blinds for this ante",
               group: "Balatro",
               palette: true,
@@ -423,7 +490,7 @@ export default Plugin.define({
             },
             {
               id: "balatro.discard",
-              title: "Balatro Discard Cards",
+              title: "Discard cards",
               description: "Open the card selector to discard cards",
               group: "Balatro",
               palette: true,
@@ -447,7 +514,7 @@ export default Plugin.define({
             },
             {
               id: "balatro.jokers",
-              title: "Balatro Jokers",
+              title: "Jokers",
               description: "Manage Jokers (reorder or sell)",
               group: "Balatro",
               palette: true,
@@ -459,7 +526,7 @@ export default Plugin.define({
             },
             {
               id: "balatro.consumables",
-              title: "Balatro Consumables",
+              title: "Consumables",
               description: "Manage Consumables (use or sell)",
               group: "Balatro",
               palette: true,
@@ -471,7 +538,7 @@ export default Plugin.define({
             },
             {
               id: "balatro.endless",
-              title: "Balatro Endless Mode",
+              title: "Endless mode",
               description: "Continue this run into Endless Mode",
               group: "Balatro",
               palette: true,
@@ -488,7 +555,7 @@ export default Plugin.define({
             },
             {
               id: "balatro.status",
-              title: "Balatro Run Status",
+              title: "Run status",
               description: "View current run status",
               group: "Balatro",
               palette: true,
@@ -500,7 +567,7 @@ export default Plugin.define({
             },
             {
               id: "balatro.deck",
-              title: "Balatro Deck",
+              title: "Deck",
               description: "View every card in the deck grouped by suit",
               group: "Balatro",
               palette: true,
@@ -513,7 +580,7 @@ export default Plugin.define({
             },
             {
               id: "balatro.sort",
-              title: "Balatro Toggle Sort",
+              title: "Toggle sort",
               group: "Balatro",
               bind: "shift+tab",
               enabled: can("balatro.sort"),
