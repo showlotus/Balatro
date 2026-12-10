@@ -16,20 +16,22 @@ const SELECTION_COMMANDS: Record<string, "play" | "discard"> = {
 
 /**
  * One-line tips on Home, mirroring the in-game tutorials the original shows.
- * They cycle in a fixed order alongside the four suits.
+ * They cycle in a fixed order; `{suit}` is the slot where the current suit
+ * takes the place of the letter it replaces.
  */
+const SUIT_SLOT = "{suit}"
 const HOME_TIPS = [
-  "Poker hands score Chips × Mult",
-  "Beat each Blind before your Hands run out",
-  "Skipping a Blind grants a Tag",
-  "Jokers trigger left to right",
-  "Beat the Boss to raise the Ante",
-  "Steel cards multiply Mult while held",
-  "Glass cards score X2 Mult but may shatter",
-  "$1 Interest per $5 held",
-  "Vouchers restock after a Boss Blind",
-  "Every shop holds two Booster Packs",
-]
+  `Poker hands sc${SUIT_SLOT}re Chips × Mult`,
+  `Beat each Blind bef${SUIT_SLOT}re your Hands run out`,
+  `Skip a Blind t${SUIT_SLOT} get a Tag`,
+  `Jokers trigger left t${SUIT_SLOT} right`,
+  `Beat the B${SUIT_SLOT}ss to raise the Ante`,
+  `Steel cards multiply Mult when h${SUIT_SLOT}lding`,
+  `Glass cards sc${SUIT_SLOT}re X2 Mult but may shatter`,
+  `$1 Interest f${SUIT_SLOT}r $5 held`,
+  `Vouchers restock after a B${SUIT_SLOT}ss Blind`,
+  `Every sh${SUIT_SLOT}p holds two Booster Packs`,
+].map((tip) => tip.split(SUIT_SLOT))
 
 const TIP_INTERVAL = 5000
 const TYPE_INTERVAL = 28
@@ -45,13 +47,27 @@ function useHomeTips(active: () => boolean) {
   const tip = createMemo(() => HOME_TIPS[index() % HOME_TIPS.length]!)
   // The suit advances in step with the tip, so both cycle in a fixed order.
   const suit = createMemo(() => SUITS[index() % SUITS.length]!)
-  const shown = createMemo(() => tip().slice(0, typed()))
+  const length = createMemo(() => tip().reduce((sum, part) => sum + part.length, 0) + tip().length - 1)
+  const parts = createMemo(() => {
+    let left = typed()
+    const out: (string | null)[] = []
+    for (const segment of tip()) {
+      if (left <= 0) break
+      out.push(segment.slice(0, left))
+      left -= segment.length
+      if (left <= 0) break
+      // The slot itself takes one character, same as the letter it replaces.
+      out.push(null)
+      left -= 1
+    }
+    return out
+  })
 
   onMount(() => {
     const typing = setInterval(() => {
       if (!active()) return
       // Hold the finished line once every character is out.
-      if (typed() >= tip().length) return
+      if (typed() >= length()) return
       setTyped((current) => current + 1)
     }, TYPE_INTERVAL)
     const rotating = setInterval(() => {
@@ -65,7 +81,7 @@ function useHomeTips(active: () => boolean) {
     })
   })
 
-  return { tip: shown, suit }
+  return { tip: parts, suit }
 }
 
 export function BalatroStatusBar(props: { sessionID?: string }) {
@@ -98,12 +114,11 @@ export function BalatroStatusBar(props: { sessionID?: string }) {
   return (
     <>
       <Show when={route.data.type === "home"}>
-        <box flexDirection="row" gap={1} flexShrink={1} minWidth={0}>
-          <text fg={suitColor()} wrapMode="none">
-            {homeSuit()}
-          </text>
+        <box flexShrink={1} minWidth={0}>
           <text fg={theme.text.muted} wrapMode="none">
-            {homeTip()}
+            {homeTip().map((part) =>
+              part === null ? <span style={{ fg: suitColor() }}>{homeSuit()}</span> : part,
+            )}
           </text>
         </box>
       </Show>
