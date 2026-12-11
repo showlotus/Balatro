@@ -145,8 +145,9 @@ type SessionRecord = {
 }
 
 function BalatroSessionState(props: { context: Plugin.Context; sessionID: string }) {
-  const [record, updateRecord] = props.context.storage.store<SessionRecord>(`record.${props.sessionID}`, {
-    initial: { version: 1, sessionID: props.sessionID, savedAt: 0, run: createInitialSave() },
+  const sessionID = props.sessionID
+  const [record, updateRecord] = props.context.storage.store<SessionRecord>(`record.${sessionID}`, {
+    initial: { version: 1, sessionID, savedAt: 0, run: createInitialSave() },
   })
   let disposed = false
   let hydrating = true
@@ -156,7 +157,7 @@ function BalatroSessionState(props: { context: Plugin.Context; sessionID: string
   async function saveRecord(run: BalatroSave) {
     await updateRecord((draft) => {
       draft.version = 1
-      draft.sessionID = props.sessionID
+      draft.sessionID = sessionID
       draft.savedAt = Date.now()
       draft.run = run
     })
@@ -166,8 +167,8 @@ function BalatroSessionState(props: { context: Plugin.Context; sessionID: string
     balatroStore.flush()
     const run = record.run?.hasSave ? record.run : createInitialSave()
     balatroStore.restore(run)
-    setActiveSessionID(props.sessionID)
-    attachPlaytime(props.sessionID)
+    setActiveSessionID(sessionID)
+    attachPlaytime(sessionID)
     hydrating = false
     if (!run.hasSave) queueMicrotask(() => activeDialogs?.openDeckSelect())
     else if (run.phase === "blinds") queueMicrotask(() => activeDialogs?.openBlinds())
@@ -181,7 +182,7 @@ function BalatroSessionState(props: { context: Plugin.Context; sessionID: string
     if (json === last) return
     clearTimeout(timer)
     timer = setTimeout(() => {
-      if (disposed || deletedSessions.has(props.sessionID)) return
+      if (disposed || deletedSessions.has(sessionID)) return
       last = json
       void saveRecord(run)
     }, 0)
@@ -191,7 +192,7 @@ function BalatroSessionState(props: { context: Plugin.Context; sessionID: string
     if (!balatroStore.state.hasSave) return
     const deck = DECKS.find((entry) => entry.id === balatroStore.state.deckId)?.name ?? balatroStore.state.deckId
     const title = untrack(() => t("Balatro · {{deck}} · Ante {{ante}}", { deck: t(deck), ante: balatroStore.state.ante }))
-    void props.context.client.session.update({ sessionID: props.sessionID, title }).catch(() => {})
+    void props.context.client.session.update({ sessionID, title }).catch(() => {})
   })
 
   onCleanup(() => {
@@ -200,10 +201,10 @@ function BalatroSessionState(props: { context: Plugin.Context; sessionID: string
     clearTimeout(timer)
     balatroStore.flush()
     const run = balatroStore.snapshot()
-    if (!deletedSessions.has(props.sessionID) && activeSessionID() === props.sessionID) {
+    if (!deletedSessions.has(sessionID) && activeSessionID() === sessionID) {
       void saveRecord(run).then(() => props.context.storage.flush())
     }
-    if (activeSessionID() === props.sessionID) setActiveSessionID(undefined)
+    if (activeSessionID() === sessionID) setActiveSessionID(undefined)
   })
 
   return null
