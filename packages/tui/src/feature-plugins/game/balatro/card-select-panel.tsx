@@ -3,9 +3,11 @@ import { TextAttributes } from "@opentui/core"
 import { useTheme } from "../../../context/theme"
 import { useNewDesigns } from "../../../config"
 import { Keymap } from "../../../context/keymap"
+import { t } from "../../../i18n"
 import { SplitBorder } from "../../../ui/border"
 import { useToast } from "../../../ui/toast"
 import { handColor, gameColors } from "./colors"
+import { itemName } from "./formatter"
 import { balatroStore, cardLabel, evaluateMockHand } from "./store"
 import type { Suit } from "./types"
 
@@ -29,7 +31,7 @@ export function BalatroCardSelectPanel(props: { onOpenedPack?: () => void }) {
     if (buying()) {
       return state.shopItems
         .filter((item) => !item.sold)
-        .map((item) => ({ id: item.id, label: `${item.name} $${item.price}` }))
+        .map((item) => ({ id: item.id, label: `${itemName(item)} $${item.price}` }))
     }
     return state.hand.map((card) => ({ id: card.id, label: cardLabel(card), suit: card.suit }))
   })
@@ -63,24 +65,39 @@ export function BalatroCardSelectPanel(props: { onOpenedPack?: () => void }) {
       const total = state.shopItems
         .filter((item) => sel()?.selectedIds.includes(item.id))
         .reduce((sum, item) => sum + item.price, 0)
-      return `Selected: ${count} · Total: $${total}`
+      return t("Selected: {{count}} · Total: ${{total}}", { count, total })
     }
     if (current?.mode === "consume") {
       const limit = current.consumeLimit ?? 1
       const name = current.consumeIndex !== undefined ? state.consumables[current.consumeIndex]?.name : undefined
-      return `Selected: ${count}/${limit}${name ? ` · ${name}` : ""}`
+      return t("Selected: {{count}}/{{limit}}{{name}}", {
+        count,
+        limit,
+        name: name ? ` · ${t(name)}` : "",
+      })
     }
-    if (count === 0) return `Selected: 0/5 · Preview: —`
+    if (count === 0) return t("Selected: 0/5 · Preview: —")
     if (current?.mode === "play") {
       const indices = entries().flatMap((entry, index) => (current.selectedIds.includes(entry.id) ? [index + 1] : []))
       const preview = balatroStore.preview(indices, "play")
-      if ("error" in preview) return `Selected: ${count}/5 · ${preview.error}`
-      if (!preview.score) return `Selected: ${count}/5`
+      if ("error" in preview) return t("Selected: {{count}}/5 · {{error}}", { count, error: t(String(preview.error)) })
+      if (!preview.score) return t("Selected: {{count}}/5", { count })
       const { name, totalChips, totalMult, gained } = preview.score
-      return `Selected: ${count}/5 · ${name} · ${totalChips} × ${totalMult} = +${gained}`
+      return t("Selected: {{count}}/5 · {{hand}} · {{chips}} × {{mult}} = +{{score}}", {
+        count,
+        hand: t(name),
+        chips: totalChips,
+        mult: totalMult,
+        score: gained,
+      })
     }
     const res = evaluateMockHand(selectedCards())
-    return `Selected: ${count}/5 · Preview: ${res.name} (${res.chips}×${res.mult})`
+    return t("Selected: {{count}}/5 · Preview: {{hand}} ({{chips}}×{{mult}})", {
+      count,
+      hand: t(String(res.name)),
+      chips: res.chips,
+      mult: res.mult,
+    })
   })
 
   async function confirm(swap = false) {
@@ -90,14 +107,14 @@ export function BalatroCardSelectPanel(props: { onOpenedPack?: () => void }) {
       .map((entry, i) => (current.selectedIds.includes(entry.id) ? i + 1 : -1))
       .filter((i) => i > 0)
     if (indices.length === 0) {
-      toast.show({ message: "Select at least 1 card", variant: "warning" })
+      toast.show({ message: t("Select at least 1 card"), variant: "warning" })
       return
     }
     if (current.mode === "consume") {
       // Tarot target selection: hand the chosen card ids to the consumable.
       const limit = current.consumeLimit ?? 1
       if (indices.length > limit) {
-        toast.show({ message: `Select up to ${limit} card(s)`, variant: "warning" })
+        toast.show({ message: t("Select up to {{count}} card(s)", { count: limit }), variant: "warning" })
         return
       }
       const ids = current.selectedIds
@@ -109,19 +126,19 @@ export function BalatroCardSelectPanel(props: { onOpenedPack?: () => void }) {
     if (current.mode === "buy") {
       const result = balatroStore.buyIndices(indices)
       if (!result.ok) {
-        toast.show({ message: result.reason ?? "Cannot buy", variant: "warning" })
+        toast.show({ message: t(result.reason ?? "Cannot buy"), variant: "warning" })
       } else if (result.openedPack) {
         props.onOpenedPack?.()
       }
     } else if ((current.mode === "play") !== swap) {
       const result = await balatroStore.playIndices(indices)
       if (!result.ok && result.error) {
-        toast.show({ message: result.error, variant: "warning" })
+        toast.show({ message: t(result.error), variant: "warning" })
       }
     } else {
       const result = await balatroStore.discardIndices(indices)
       if (!result.ok && result.error) {
-        toast.show({ message: result.error, variant: "warning" })
+        toast.show({ message: t(result.error), variant: "warning" })
       }
     }
   }
@@ -131,37 +148,37 @@ export function BalatroCardSelectPanel(props: { onOpenedPack?: () => void }) {
     enabled: () => Boolean(sel()),
     priority: 10,
     commands: [
-      { bind: "left", title: "Previous card", group: "Balatro", run: () => balatroStore.moveCardSelectCursor(-1) },
-      { bind: "right", title: "Next card", group: "Balatro", run: () => balatroStore.moveCardSelectCursor(1) },
-      { bind: "up", title: "Previous card", group: "Balatro", run: () => balatroStore.moveCardSelectCursor(-1) },
-      { bind: "down", title: "Next card", group: "Balatro", run: () => balatroStore.moveCardSelectCursor(1) },
-      { bind: "tab", title: "Next card", group: "Balatro", run: () => balatroStore.moveCardSelectCursor(1) },
+      { bind: "left", title: t("Previous card"), group: "Balatro", run: () => balatroStore.moveCardSelectCursor(-1) },
+      { bind: "right", title: t("Next card"), group: "Balatro", run: () => balatroStore.moveCardSelectCursor(1) },
+      { bind: "up", title: t("Previous card"), group: "Balatro", run: () => balatroStore.moveCardSelectCursor(-1) },
+      { bind: "down", title: t("Next card"), group: "Balatro", run: () => balatroStore.moveCardSelectCursor(1) },
+      { bind: "tab", title: t("Next card"), group: "Balatro", run: () => balatroStore.moveCardSelectCursor(1) },
       {
         bind: "shift+tab",
-        title: "Toggle sort",
+        title: t("Toggle sort"),
         group: "Balatro",
         enabled: () => sel()?.mode === "play" || sel()?.mode === "discard",
         run: () => balatroStore.toggleSortMode(),
       },
       {
         bind: "space",
-        title: "Toggle card",
+        title: t("Toggle card"),
         group: "Balatro",
         run: () => {
           const current = sel()
           if (current) balatroStore.toggleCardSelectAt(current.cursor)
         },
       },
-      { bind: "return", title: "Confirm", group: "Balatro", run: () => confirm() },
+      { bind: "return", title: t("Confirm"), group: "Balatro", run: () => confirm() },
       {
         bind: "ctrl+return",
-        title: "Play / discard selected",
+        title: t("Play / discard selected"),
         group: "Balatro",
         enabled: () => sel()?.mode === "play" || sel()?.mode === "discard",
         run: () => confirm(true),
       },
       { bind: "ctrl+n", run: () => undefined },
-      { bind: "escape", title: "Cancel", group: "Balatro", run: () => balatroStore.closeCardSelect() },
+      { bind: "escape", title: t("Cancel"), group: "Balatro", run: () => balatroStore.closeCardSelect() },
     ],
   }))
 
@@ -184,12 +201,12 @@ export function BalatroCardSelectPanel(props: { onOpenedPack?: () => void }) {
             <text fg={theme.text.muted}>{summary()}</text>
             <text fg={theme.text.base} attributes={TextAttributes.BOLD}>
               {buying()
-                ? `Buy · Money: $${state.money}`
+                ? t("Buy · Money: ${{money}}", { money: state.money })
                 : current().mode === "play"
-                  ? "Play Cards (1-5)"
+                  ? t("Play Cards (1-5)")
                   : current().mode === "consume"
-                    ? "Choose Target Card(s)"
-                    : "Discard Cards (1-5)"}
+                    ? t("Choose Target Card(s)")
+                    : t("Discard Cards (1-5)")}
             </text>
           </box>
 
@@ -235,17 +252,17 @@ export function BalatroCardSelectPanel(props: { onOpenedPack?: () => void }) {
           <text fg={theme.text.muted}>
             <Show
               when={!buying()}
-              fallback={"←/→ move · tab next · space toggle · enter buy · esc cancel"}
+              fallback={t("←/→ move · tab next · space toggle · enter buy · esc cancel")}
             >
               {current().mode === "consume" ? (
-                "←/→ move · tab next · space toggle · enter confirm · esc cancel"
+                t("←/→ move · tab next · space toggle · enter confirm · esc cancel")
               ) : (
                 <>
-                  {"←/→ move · tab next · "}
+                  {t("←/→ move · tab next · ")}
                   <span style={{ fg: theme.text.feedback.info.base }}>shift+tab</span>
                   {current().mode === "play"
-                    ? " sort · space toggle · enter play · ctrl+enter discard · esc cancel"
-                    : " sort · space toggle · enter discard · ctrl+enter play · esc cancel"}
+                    ? t(" sort · space toggle · enter play · ctrl+enter discard · esc cancel")
+                    : t(" sort · space toggle · enter discard · ctrl+enter play · esc cancel")}
                 </>
               )}
             </Show>

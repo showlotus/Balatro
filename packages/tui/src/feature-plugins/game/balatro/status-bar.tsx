@@ -4,6 +4,7 @@ import { usePromptRef } from "../../../context/prompt"
 import { parseSlashHead } from "../../../prompt/parse"
 import { useRoute } from "../../../context/route"
 import { useTheme } from "../../../context/theme"
+import { t } from "../../../i18n"
 import { gameColors, moneyColor } from "./colors"
 import { formatNumber } from "./formatter"
 import { activeSessionID } from "./session"
@@ -31,7 +32,7 @@ const HOME_TIPS = [
   `$1 Interest f${SUIT_SLOT}r $5 held`,
   `Vouchers restock after a B${SUIT_SLOT}ss Blind`,
   `Every sh${SUIT_SLOT}p holds two Booster Packs`,
-].map((tip) => tip.split(SUIT_SLOT))
+]
 
 const TIP_INTERVAL = 5000
 const TYPE_INTERVAL = 28
@@ -44,7 +45,7 @@ const SUITS = ["♠", "♥", "♣", "♦"] as const
 function useHomeTips(active: () => boolean) {
   const [index, setIndex] = createSignal(0)
   const [typed, setTyped] = createSignal(0)
-  const tip = createMemo(() => HOME_TIPS[index() % HOME_TIPS.length]!)
+  const tip = createMemo(() => t(HOME_TIPS[index() % HOME_TIPS.length]!).split(SUIT_SLOT))
   // The suit advances in step with the tip, so both cycle in a fixed order.
   const suit = createMemo(() => SUITS[index() % SUITS.length]!)
   const length = createMemo(() => tip().reduce((sum, part) => sum + part.length, 0) + tip().length - 1)
@@ -95,20 +96,35 @@ export function BalatroStatusBar(props: { sessionID?: string }) {
   const summary = () => {
     const jokerNames =
       state.jokers.length > 0
-        ? state.jokers.map((j, i) => `${i + 1}. ${j.name}`).join(" · ")
-        : "None"
+        ? state.jokers.map((j, i) => `${i + 1}. ${t(j.name)}`).join(" · ")
+        : t("None")
     const consumableNames =
       state.consumables.length > 0
-        ? state.consumables.map((c, i) => `${i + 1}. ${c.name}`).join(" · ")
-        : "None"
-    return `Jokers (${state.jokers.length}/${state.jokerSlots}): ${jokerNames}  |  Consumables (${state.consumables.length}/${state.consumableSlots}): ${consumableNames}`
+        ? state.consumables.map((c, i) => `${i + 1}. ${t(c.name)}`).join(" · ")
+        : t("None")
+    const jokers = t("Jokers ({{count}}/{{max}}): {{names}}", {
+      count: state.jokers.length,
+      max: state.jokerSlots,
+      names: jokerNames,
+    })
+    const consumables = t("Consumables ({{count}}/{{max}}): {{names}}", {
+      count: state.consumables.length,
+      max: state.consumableSlots,
+      names: consumableNames,
+    })
+    return `${jokers}  |  ${consumables}`
   }
 
   const blinds = () => {
     if (state.phase !== "blinds") return
     const blind = state.blinds[state.currentBlindIndex]
     if (!blind) return
-    return `Ante ${state.ante}/${state.maxAnte} · ${blind.name} · Target ${formatNumber(blind.target)} · /blinds to choose`
+    return t("Ante {{ante}}/{{max}} · {{blind}} · Target {{target}} · /blinds to choose", {
+      ante: state.ante,
+      max: state.maxAnte,
+      blind: t(blind.name),
+      target: formatNumber(blind.target),
+    })
   }
 
   return (
@@ -150,43 +166,80 @@ export function BalatroPromptInfo() {
     const verb = head ? SELECTION_COMMANDS[head.name] : undefined
     if (!head || !verb) return
     const indices = parseIndices(head.arguments, state.hand.length)
-    if (indices === undefined) return { text: `Usage: /${head.name} 1 2 3`, error: true }
+    if (indices === undefined) return { text: t("Usage: /{{command}} 1 2 3", { command: head.name }), error: true }
     if (indices.length === 0)
       return {
-        text: "Up to 5 cards · Enter opens the card selector",
+        text: t("Up to 5 cards · Enter opens the card selector"),
         error: false,
       }
     const preview = balatroStore.preview(indices, verb)
-    if ("error" in preview) return { text: preview.error, error: true }
+    if ("error" in preview) return { text: t(String(preview.error)), error: true }
     const cards = preview.cards.map(cardLabel).join(" ")
     if (!preview.score) {
-      return { text: `Discard ${cards} · ${state.discardsLeft - 1}/${state.maxDiscards} left`, error: false }
+      return {
+        text: t("Discard {{cards}} · {{left}}/{{max}} left", {
+          cards,
+          left: state.discardsLeft - 1,
+          max: state.maxDiscards,
+        }),
+        error: false,
+      }
     }
     const { name, totalChips, totalMult, gained } = preview.score
     return {
-      text: `Play ${cards} · ${name} · ${formatNumber(totalChips)} × ${formatNumber(totalMult)} = +${formatNumber(gained)}`,
+      text: t("Play {{cards}} · {{hand}} · {{chips}} × {{mult}} = +{{score}}", {
+        cards,
+        hand: t(String(name)),
+        chips: formatNumber(totalChips),
+        mult: formatNumber(totalMult),
+        score: formatNumber(gained),
+      }),
       error: false,
     }
   })
 
   const round = () => {
     const blind = state.blinds[state.currentBlindIndex]
-    const ante = `Ante ${state.ante}/${state.maxAnte}`
+    const ante = t("Ante {{ante}}/{{max}}", { ante: state.ante, max: state.maxAnte })
+    const stats = {
+      ante,
+      handsLeft: state.handsLeft,
+      maxHands: state.maxHands,
+      discardsLeft: state.discardsLeft,
+      maxDiscards: state.maxDiscards,
+      score: formatNumber(state.score),
+      target: formatNumber(state.targetScore),
+      money: state.money,
+    }
     switch (state.phase) {
       case "playing":
         return blind
-          ? `${ante} · ${blind.name} · Hands ${state.handsLeft}/${state.maxHands} · Discards ${state.discardsLeft}/${state.maxDiscards} · ${formatNumber(state.score)}/${formatNumber(state.targetScore)} · $${state.money}`
-          : `${ante} · Hands ${state.handsLeft}/${state.maxHands} · Discards ${state.discardsLeft}/${state.maxDiscards} · ${formatNumber(state.score)}/${formatNumber(state.targetScore)} · $${state.money}`
+          ? t(
+              "{{ante}} · {{blind}} · Hands {{handsLeft}}/{{maxHands}} · Discards {{discardsLeft}}/{{maxDiscards}} · {{score}}/{{target}} · ${{money}}",
+              { ...stats, blind: t(blind.name) },
+            )
+          : t(
+              "{{ante}} · Hands {{handsLeft}}/{{maxHands}} · Discards {{discardsLeft}}/{{maxDiscards}} · {{score}}/{{target}} · ${{money}}",
+              stats,
+            )
       case "blinds":
-        return blind ? `${ante} · ${blind.name} · Target ${formatNumber(blind.target)}` : ante
+        return blind
+          ? t("{{ante}} · {{blind}} · Target {{target}}", {
+              ante,
+              blind: t(blind.name),
+              target: formatNumber(blind.target),
+            })
+          : ante
       case "shop":
-        return `${ante} · Shop · $${state.money}`
+        return t("{{ante}} · Shop · ${{money}}", stats)
       case "pack":
-        return `${ante} · Pack${state.activePack ? `: ${state.activePack.name}` : ""}`
+        return state.activePack
+          ? t("{{ante}} · Pack: {{name}}", { ante, name: t(state.activePack.name) })
+          : t("{{ante}} · Pack", stats)
       case "gameover":
-        return `${ante} · Game Over`
+        return t("{{ante}} · Game Over", stats)
       case "victory":
-        return `${ante} · Victory`
+        return t("{{ante}} · Victory", stats)
       default:
         return undefined
     }
@@ -210,12 +263,14 @@ export function BalatroPromptInfo() {
   const blue = (text: string) => <span style={{ fg: colors().chips }}>{text}</span>
   const slash = (text: string) => <span style={{ fg: colors().slash }}>{text}</span>
 
-  const withStats = (text: string) =>
-    text.split(" · ").map((part, index) => {
+  const withStats = (text: string) => {
+    const label = (word: string) => `${t(word)} `
+    return text.split(" · ").map((part, index) => {
       const separator = index > 0 ? " · " : ""
-      if (part.startsWith("Ante ")) return [separator, gold(part)]
-      if (part.startsWith("Hands ")) return [separator, blue(part)]
-      if (part.startsWith("Discards ") || part.startsWith("Target ")) return [separator, target(part)]
+      if (part.startsWith(label("Ante"))) return [separator, gold(part)]
+      if (part.startsWith(label("Hands"))) return [separator, blue(part)]
+      if (part.startsWith(label("Discards")) || part.startsWith(label("Target")))
+        return [separator, target(part)]
       const ratio = part.match(/^([\d,.]+[KMBT]?)(\/.+)$/)
       if (ratio)
         return [
@@ -227,6 +282,7 @@ export function BalatroPromptInfo() {
       if (part.startsWith("$")) return [separator, gold(part)]
       return [separator, part]
     })
+  }
 
   return (
     <Show when={sessionID() !== undefined && activeSessionID() === sessionID() ? line() : undefined}>

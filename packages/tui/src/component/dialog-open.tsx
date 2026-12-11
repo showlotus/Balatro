@@ -2,6 +2,7 @@ import { batch, createEffect, createMemo, createResource, createSignal, onCleanu
 import type { OpenCodeEvent, SessionInfo } from "@opencode/client"
 import path from "path"
 import { useTerminalDimensions } from "@opentui/solid"
+import { t } from "../i18n"
 import { DIALOG_LIST_INSET, dialogWidth, useDialog } from "../ui/dialog"
 import { DialogSelect, dialogSelectContentWidth, type DialogSelectRef } from "../ui/dialog-select"
 import { DialogPrompt } from "../ui/dialog-prompt"
@@ -220,7 +221,7 @@ export function DialogOpen(props: { sessions: SessionInfo[]; onLoad: (sessions: 
         title: scopedSessionTitle(session),
         searchText: `${session.id} ${session.location.directory}`,
         value: { type: "session", sessionID: session.id } as OpenTarget,
-        category: Locale.titlecase(sessionNoun().plural),
+        category: t(Locale.titlecase(sessionNoun().plural)),
         // "Recently opened" reads `viewed`; sessions never opened fall back to
         // the last update so every row still shows a time.
         footer: timeAgo(session.time.viewed ?? session.time.updated),
@@ -335,9 +336,9 @@ export function DialogOpen(props: { sessions: SessionInfo[]; onLoad: (sessions: 
               pending = undefined
               restore(previous)
             }}
-            title={projectID() ? `${projectName(data.project.get(projectID()!)) ?? "Project"} / Worktrees` : "Open"}
+            title={projectID() ? `${projectName(data.project.get(projectID()!)) ?? "Project"} / Worktrees` : t("Open")}
             placeholder={
-              projectID() ? "Search worktrees…" : (openDialogTexts()?.placeholder ?? "Search sessions and projects…")
+              projectID() ? "Search worktrees…" : t(openDialogTexts()?.placeholder ?? "Search sessions and projects…")
             }
             options={projectID() ? worktreeOptions() : options()}
             current={
@@ -355,7 +356,7 @@ export function DialogOpen(props: { sessions: SessionInfo[]; onLoad: (sessions: 
             emptyView={
               <Show when={!recent.loading && !projects.loading}>
                 <box paddingLeft={DIALOG_LIST_INSET} paddingRight={DIALOG_LIST_INSET}>
-                  <text fg={theme.text.muted}>{openDialogTexts()?.empty ?? "No recent sessions or projects"}</text>
+                  <text fg={theme.text.muted}>{t(openDialogTexts()?.empty ?? "No recent sessions or projects")}</text>
                 </box>
               </Show>
             }
@@ -373,15 +374,16 @@ export function DialogOpen(props: { sessions: SessionInfo[]; onLoad: (sessions: 
                   </Show>
                   <Show when={!projectID() && (recent.loading || projects.loading)}>
                     <Spinner color={theme.text.muted}>
-                      {openDialogTexts()?.refreshing ?? "Refreshing sessions and projects…"}
+                      {t(openDialogTexts()?.refreshing ?? "Refreshing sessions and projects…")}
                     </Spinner>
                   </Show>
                   <Show when={!projectID() && (recent() === false || projects() === false)}>
                     <text fg={theme.text.feedback.error.base}>
-                      Could not refresh{" "}
-                      {recent() === false
-                        ? sessionNoun().plural + (projects() === false ? " and projects" : "")
-                        : "projects"}.
+                      {t("Could not refresh {{targets}}.", {
+                        targets: recent() === false
+                          ? t(sessionNoun().plural) + (projects() === false ? t(" and projects") : "")
+                          : t("projects"),
+                      })}
                     </text>
                   </Show>
                 </box>
@@ -431,11 +433,14 @@ export function DialogOpen(props: { sessions: SessionInfo[]; onLoad: (sessions: 
                       ? "Loading worktrees…"
                       : "No matching worktrees"
                     : recent.loading || projects.loading || matched.loading
-                      ? (openDialogTexts()?.searching ?? "Searching sessions and projects…")
+                      ? t(openDialogTexts()?.searching ?? "Searching sessions and projects…")
                       : shortcuts.get("session.list")
-                        ? (openDialogTexts()?.noMatches(shortcuts.get("session.list")!) ??
-                          `No matches · search all sessions with ${shortcuts.get("session.list")}`)
-                        : "No matches"}
+                        ? t(
+                            openDialogTexts()?.noMatches(shortcuts.get("session.list")!) ??
+                          "No matches · search all sessions with {{shortcut}}",
+                            { shortcut: String(shortcuts.get("session.list")) },
+                          )
+                        : t("No matches")}
                 </text>
               </box>
             }

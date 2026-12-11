@@ -1,3 +1,4 @@
+import { t } from "../i18n"
 import { DialogSelect, type DialogSelectRef } from "../ui/dialog-select"
 import { useThemes } from "../context/theme"
 import { useDialog } from "../ui/dialog"
@@ -23,9 +24,9 @@ export function DialogThemeList(props: { onClose?: () => void }) {
 
   return (
     <DialogSelect
-      title="Themes"
+      title={t("Themes")}
       searchInTitle
-      titlePlaceholder="Search themes"
+      titlePlaceholder={t("Search themes")}
       options={options}
       current={initial}
       onCancel={props.onClose}

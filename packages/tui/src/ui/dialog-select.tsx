@@ -1038,8 +1038,8 @@ function DialogSelectRow(props: {
           (props.truncateTitle === false
             ? props.title
             : props.truncateTitle === "left"
-              ? Locale.truncateLeft(props.title, props.titleWidth ?? 61)
-              : Locale.truncate(props.title, props.titleWidth ?? 61))}
+              ? Locale.truncateLeftWidth(props.title, props.titleWidth ?? 61)
+              : Locale.truncateWidth(props.title, props.titleWidth ?? 61))}
         <Show when={props.description}>
           <span style={{ fg: secondary() }}>{" " + props.description}</span>
         </Show>
@@ -1078,7 +1078,7 @@ function DialogSelectDetails(props: { details?: string[]; width: number }) {
           paddingRight={DIALOG_LIST_INSET - (newDesigns() ? 0 : 1)}
         >
           <text fg={theme.text.muted} wrapMode="none">
-            {Locale.truncateMiddle(detail, Math.max(1, props.width))}
+            {Locale.truncateMiddleWidth(detail, Math.max(1, props.width))}
           </text>
         </box>
       )}

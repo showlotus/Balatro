@@ -13,6 +13,7 @@ import { createEffect, createMemo, onMount, createSignal, onCleanup, on, Show, S
 import path from "path"
 import { useLocal } from "../../context/local"
 import { useTheme, useThemes } from "../../context/theme"
+import { t } from "../../i18n"
 import { tint } from "../../theme/color"
 import { createAnimatable, tween } from "../../ui/animation"
 import { EmptyBorder, SplitBorder } from "../../ui/border"
@@ -1227,11 +1228,14 @@ export function Prompt(props: PromptProps) {
       return true
     }
     if (props.sessionID != null && scopeConfig?.commandsOnly && !slashHead) {
-      toast.show({ message: scopeConfig.plainInputMessage ?? "Commands only", variant: "warning" })
+      toast.show({ message: t(scopeConfig.plainInputMessage ?? "Commands only"), variant: "warning" })
       return false
     }
     if (slashHead && scopeConfig) {
-      toast.show({ message: scopeConfig.unknownSlashMessage ?? `Unknown command: /${slashHead.name}`, variant: "warning" })
+      toast.show({
+        message: t(scopeConfig.unknownSlashMessage ?? "Unknown command: /{{command}}", { command: slashHead.name }),
+        variant: "warning",
+      })
       return false
     }
     const isCommand =
@@ -1338,7 +1342,7 @@ export function Prompt(props: PromptProps) {
         }),
         recover: (error) => {
           toast.show({
-            title: data.session.get(created.id) ? "Failed to set up session" : "Creating a session failed",
+            title: t(data.session.get(created.id) ? "Failed to set up session" : "Creating a session failed"),
             message: errorMessage(error),
             variant: "error",
           })
@@ -1683,8 +1687,8 @@ export function Prompt(props: PromptProps) {
         if (!shell().length) return undefined
         return `Run a command… "${shell()[store.placeholder % shell().length]}"`
       }
-      if (!list().length) return props.sessionID ? undefined : "Press enter to start a new game"
-      return `Ask anything… "${list()[store.placeholder % list().length]}"`
+      if (!list().length) return props.sessionID ? undefined : t("Press enter to start a new game")
+      return t('Ask anything… "{{hint}}"', { hint: list()[store.placeholder % list().length] })
     })()
     if (!value) return undefined
     const width = dimensions().width < 44 ? dimensions().width - 5 : Math.min(75, dimensions().width - 4) - 5

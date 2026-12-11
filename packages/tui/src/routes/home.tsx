@@ -9,6 +9,7 @@ import { useLocal } from "../context/local"
 import { useEditorContext } from "../context/editor"
 import { useData } from "../context/data"
 import { useLocation } from "../context/location"
+import { t } from "../i18n"
 import { FormPrompt } from "./session/form"
 import { Slot } from "../plugin/render"
 import { useTerminalDimensions } from "@opentui/solid"
@@ -171,10 +172,10 @@ function UpdateNotification(props: { width: number }) {
                   </span>
                 </Show>
                 {remote
-                  ? "remote server update available"
+                  ? t("remote server update available")
                   : state.type === "installed"
-                    ? ` restart to use v${state.version}`
-                    : ` to install v${state.version}`}
+                    ? t(" restart to use v{{version}}", { version: state.version })
+                    : t(" to install v{{version}}", { version: state.version })}
               </FadeInText>
             </box>
           </Show>

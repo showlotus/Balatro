@@ -4,6 +4,7 @@ import { For, Show, createMemo } from "solid-js"
 import { useNewDesigns } from "../../../config"
 import { useLocal } from "../../../context/local"
 import { useTheme, useThemes } from "../../../context/theme"
+import { language, localizeText, t } from "../../../i18n"
 import { EmptyBorder, SplitBorder } from "../../../ui/border"
 import { GAME_COLORS_FILTER, colorizeText, createGameHook, gameColors, moneyColor } from "./colors"
 import { formatHandMessage, formatShopMessage } from "./formatter"
@@ -74,7 +75,7 @@ export function BalatroTranscript(props: { sessionID: string }) {
   const frame = (message: GameMessage): Frame | undefined => {
     switch (message.kind) {
       case "shop":
-        return { color: moneyColor(theme), border: ["top", "bottom"], header: "Shop" }
+        return { color: moneyColor(theme), border: ["top", "bottom"], header: t("Shop") }
       case "defeat":
         return { color: moneyColor(theme), border: ["top", "bottom"], chars: DOUBLE_RULE, title: true }
       case "victory":
@@ -101,11 +102,12 @@ export function BalatroTranscript(props: { sessionID: string }) {
       <box flexShrink={0} gap={1} marginTop={1}>
         <For each={state.messages}>
           {(msg) => {
-            if (msg.kind === "divider") return <TranscriptDivider title={msg.title} />
+            if (msg.kind === "divider") return <TranscriptDivider title={localizeText(msg.title ?? "", language())} />
             const style = () => frame(msg)
             const framed = () => style() !== undefined
             const accent = () => style()?.color
             const user = msg.role === "user"
+            const text = createMemo(() => localizeText(msg.markdown, language()))
             const content = () => {
               if (msg.kind === "shop") {
                 const selection = state.cardSelect
@@ -115,7 +117,7 @@ export function BalatroTranscript(props: { sessionID: string }) {
                     selectedIds: new Set(selection.selectedIds),
                   })
                 }
-                return msg.markdown.replace(/^\*\*Shop\*\* · /, "")
+                return text().replace(/^\*\*Shop\*\* · /, "")
               }
               if (msg.kind === "hand" && msg.id === latestHandID()) {
                 const selection = state.cardSelect
@@ -126,7 +128,7 @@ export function BalatroTranscript(props: { sessionID: string }) {
                   })
                 }
               }
-              return msg.markdown
+              return text()
             }
             return (
               <box
@@ -150,14 +152,14 @@ export function BalatroTranscript(props: { sessionID: string }) {
                 </Show>
                 <Show when={style()?.title && msg.title}>
                   <text fg={accent()} attributes={TextAttributes.BOLD} textAlign="center" width="100%">
-                    {msg.title}
+                    {localizeText(msg.title ?? "", language())}
                   </text>
                 </Show>
                 <Show
                   when={msg.role === "dealer"}
                   fallback={
-                      <text fg={theme.text.base} wrapMode="word">
-                        <For each={colorizeText(msg.markdown, colors()).chunks}>
+                    <text fg={theme.text.base} wrapMode="word">
+                      <For each={colorizeText(text(), colors()).chunks}>
                           {(chunk) => <span style={{ fg: chunk.fg }}>{chunk.text}</span>}
                         </For>
                       </text>

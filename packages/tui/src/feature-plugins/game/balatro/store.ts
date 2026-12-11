@@ -1,5 +1,6 @@
 import { createEffect } from "solid-js"
 import { createStore, produce } from "solid-js/store"
+import { t } from "../../../i18n"
 import {
   CONSUMABLE_POOL,
   createBlinds,
@@ -30,6 +31,7 @@ import {
   formatPlayResult,
   formatRunEnd,
   formatShopMessage,
+  itemName,
   shopUnavailableReason,
 } from "./formatter"
 import type {
@@ -646,10 +648,13 @@ export function parseIndices(input: string | undefined, max: number): number[] |
 
 function pickCards(indices: number[], handSize: number, verb: "play" | "discard") {
   const unique = [...new Set(indices)].sort((a, b) => a - b)
-  if (unique.length > 5) return { error: `You can ${verb} up to 5 cards` }
+  if (unique.length > 5) return { error: t("You can {{verb}} up to 5 cards", { verb: t(verb) }) }
   const outside = unique.find((i) => i < 1 || i > handSize)
-  if (outside !== undefined) return { error: `Card ${outside} is out of range (1-${handSize})` }
-  if (unique.length === 0) return { error: "Select 1 to 5 cards" }
+  if (outside !== undefined) return { error: t(
+    "Card {{outside}} is out of range (1-{{handSize}})",
+    { outside: outside, handSize: handSize },
+  ) }
+  if (unique.length === 0) return { error: t("Select 1 to 5 cards") }
   return { indices: unique }
 }
 
@@ -743,7 +748,10 @@ function runJokerHooks(draft: BalatroState, on: JokerHook["on"], context?: HookC
             draft.discardsLeft = 0
             draft.maxDiscards = 0
           }
-          logs.push(`${joker.name}: +${hook.amount} hand${hook.loseDiscards ? ", discards lost" : ""}`)
+          logs.push(t(
+            "{{name}}: +{{amount}} hand{{lost}}",
+            { name: t(joker.name), amount: hook.amount, lost: hook.loseDiscards ? t(", discards lost") : "" },
+          ))
           break
         case "create-joker": {
           let created = 0
@@ -761,7 +769,10 @@ function runJokerHooks(draft: BalatroState, on: JokerHook["on"], context?: HookC
             })
             created++
           }
-          if (created > 0) logs.push(`${joker.name}: created ${created} Joker(s)`)
+          if (created > 0) logs.push(t(
+            "{{name}}: created {{created}} Joker(s)",
+            { name: t(joker.name), created: created },
+          ))
           break
         }
         case "create-tarot": {
@@ -770,7 +781,7 @@ function runJokerHooks(draft: BalatroState, on: JokerHook["on"], context?: HookC
           const pick = pool[Math.floor(Math.random() * pool.length)]
           if (!pick) break
           draft.consumables.push({ ...pick, id: `${pick.id}-hook-${Date.now()}` })
-          logs.push(`${joker.name}: created ${pick.name}`)
+          logs.push(t("{{name}}: created {{item}}", { name: t(joker.name), item: t(pick.name) }))
           break
         }
         case "destroy-right": {
@@ -779,38 +790,41 @@ function runJokerHooks(draft: BalatroState, on: JokerHook["on"], context?: HookC
           if (!right) break
           draft.jokers.splice(index + 1, 1)
           joker.scaling = (joker.scaling ?? 0) + hook.gainMult
-          logs.push(`${joker.name}: destroyed ${right.name}, +${hook.gainMult} Mult`)
+          logs.push(t(
+            "{{name}}: destroyed {{right}}, +{{value}} Mult",
+            { name: t(joker.name), right: t(right.name), value: hook.gainMult },
+          ))
           break
         }
         case "gain-money":
           draft.money += hook.amount
-          logs.push(`${joker.name}: +$${hook.amount}`)
+          logs.push(`${t(joker.name)}: +$${hook.amount}`)
           break
         case "gain-money-per-rank": {
           const count = draft.deckRemaining.filter((card) => card.rank === hook.rank).length
           const gained = count * hook.amount
           if (gained > 0) {
             draft.money += gained
-            logs.push(`${joker.name}: +$${gained} (${count}×${hook.rank})`)
+            logs.push(`${t(joker.name)}: +$${gained} (${count}×${hook.rank})`)
           }
           break
         }
         case "grow-sell-value":
           joker.sellValue += hook.amount
-          logs.push(`${joker.name}: sell value +$${hook.amount}`)
+          logs.push(t("{{name}}: sell value +${{amount}}", { name: t(joker.name), amount: hook.amount }))
           break
         case "grow-all-sell-value":
           for (const other of draft.jokers) other.sellValue += hook.amount
-          logs.push(`${joker.name}: all Jokers +$${hook.amount} sell value`)
+          logs.push(t("{{name}}: all Jokers +${{amount}} sell value", { name: t(joker.name), amount: hook.amount }))
           break
         case "grow-mult":
           joker.scaling = (joker.scaling ?? 0) + hook.amount
-          logs.push(`${joker.name}: +${hook.amount} Mult`)
+          logs.push(t("{{name}}: +{{amount}} Mult", { name: t(joker.name), amount: hook.amount }))
           break
         case "grow-xmult": {
           const current = joker.xScaling ?? 1
           joker.xScaling = Math.round(current * hook.amount * 100) / 100
-          logs.push(`${joker.name}: X${joker.xScaling} Mult`)
+          logs.push(t("{{name}}: X{{value}} Mult", { name: t(joker.name), value: joker.xScaling }))
           break
         }
         case "add-stone": {
@@ -825,7 +839,7 @@ function runJokerHooks(draft: BalatroState, on: JokerHook["on"], context?: HookC
           syncCardEffects(stone)
           draft.fullDeck.push(stone)
           growOnCardAdded(draft)
-          logs.push(`${joker.name}: added a Stone card`)
+          logs.push(t("{{name}}: added a Stone card", { name: t(joker.name) }))
           break
         }
         case "add-sealed-card": {
@@ -840,7 +854,13 @@ function runJokerHooks(draft: BalatroState, on: JokerHook["on"], context?: HookC
           draft.fullDeck.push({ ...made, effects: [...made.effects] })
           draft.hand.push(made)
           growOnCardAdded(draft)
-          logs.push(`${joker.name}: added ${rank}${SUIT_SYMBOL[suit]} with ${seal} Seal`)
+          logs.push(
+            t("{{name}}: added {{card}} with {{seal}}", {
+              name: t(joker.name),
+              card: `${rank}${SUIT_SYMBOL[suit]}`,
+              seal: t(`${seal} Seal`),
+            }),
+          )
           break
         }
         case "gain-xmult-destroy-random": {
@@ -850,7 +870,10 @@ function runJokerHooks(draft: BalatroState, on: JokerHook["on"], context?: HookC
           if (!victim) break
           joker.xScaling = Math.round((joker.xScaling ?? 1) * (1 + hook.amount) * 100) / 100
           draft.jokers.splice(draft.jokers.indexOf(victim), 1)
-          logs.push(`${joker.name}: X${joker.xScaling} Mult, destroyed ${victim.name}`)
+          logs.push(t(
+            "{{name}}: X{{value}} Mult, destroyed {{victim}}",
+            { name: t(joker.name), value: joker.xScaling, victim: t(victim.name) },
+          ))
           break
         }
         case "transfer-edition-to-right": {
@@ -859,7 +882,13 @@ function runJokerHooks(draft: BalatroState, on: JokerHook["on"], context?: HookC
           if (!right) break
           right.edition = joker.edition
           joker.edition = "Negative"
-          logs.push(`${joker.name}: moved ${right.edition ?? "Negative"} to ${right.name}`)
+          logs.push(
+            t("{{name}}: moved {{edition}} to {{right}}", {
+              name: t(joker.name),
+              edition: t(right.edition ?? "Negative"),
+              right: t(right.name),
+            }),
+          )
           break
         }
         case "chance-tarot": {
@@ -870,7 +899,7 @@ function runJokerHooks(draft: BalatroState, on: JokerHook["on"], context?: HookC
           const pick = pool[Math.floor(Math.random() * pool.length)]
           if (!pick) break
           draft.consumables.push({ ...pick, id: `${pick.id}-halluc-${Date.now()}` })
-          logs.push(`${joker.name}: created ${pick.name}`)
+          logs.push(t("{{name}}: created {{item}}", { name: t(joker.name), item: t(pick.name) }))
           break
         }
         case "chance-level-hand": {
@@ -881,7 +910,10 @@ function runJokerHooks(draft: BalatroState, on: JokerHook["on"], context?: HookC
           stat.level += 1
           stat.chips += stat.chipsPerLevel
           stat.mult += stat.multPerLevel
-          logs.push(`${joker.name}: ${stat.name} → lv.${stat.level}`)
+          logs.push(t(
+            "{{name}}: {{hand}} → lv.{{level}}",
+            { name: t(joker.name), hand: t(stat.name), level: stat.level },
+          ))
           break
         }
         case "create-spectral-if-straight-flush": {
@@ -891,7 +923,7 @@ function runJokerHooks(draft: BalatroState, on: JokerHook["on"], context?: HookC
           const pick = pool[Math.floor(Math.random() * pool.length)]
           if (!pick) break
           draft.consumables.push({ ...pick, id: `${pick.id}-seance-${Date.now()}` })
-          logs.push(`${joker.name}: created ${pick.name}`)
+          logs.push(t("{{name}}: created {{item}}", { name: t(joker.name), item: t(pick.name) }))
           break
         }
         case "level-discarded-hand": {
@@ -902,19 +934,22 @@ function runJokerHooks(draft: BalatroState, on: JokerHook["on"], context?: HookC
           stat.level += 1
           stat.chips += stat.chipsPerLevel
           stat.mult += stat.multPerLevel
-          logs.push(`${joker.name}: ${stat.name} → lv.${stat.level}`)
+          logs.push(t(
+            "{{name}}: {{hand}} → lv.{{level}}",
+            { name: t(joker.name), hand: t(stat.name), level: stat.level },
+          ))
           break
         }
         case "money-if-faces": {
           if ((context?.faceCount ?? 0) < hook.faces) break
           draft.money += hook.dollars
-          logs.push(`${joker.name}: +$${hook.dollars}`)
+          logs.push(`${t(joker.name)}: +$${hook.dollars}`)
           break
         }
         case "copy-self": {
           if (draft.jokers.length >= draft.jokerSlots) break
           draft.jokers.push({ ...joker, id: `${joker.id}-copy-${Date.now()}` })
-          logs.push(`${joker.name}: duplicated`)
+          logs.push(t("{{name}}: duplicated", { name: t(joker.name) }))
           break
         }
         case "negative-consumable": {
@@ -922,7 +957,7 @@ function runJokerHooks(draft: BalatroState, on: JokerHook["on"], context?: HookC
           const pick = draft.consumables[Math.floor(Math.random() * draft.consumables.length)]
           if (!pick) break
           draft.consumables.push({ ...pick, id: `${pick.id}-perkeo-${Date.now()}` })
-          logs.push(`${joker.name}: Negative copy of ${pick.name}`)
+          logs.push(t("{{name}}: Negative copy of {{item}}", { name: t(joker.name), item: t(pick.name) }))
           break
         }
       }
@@ -937,19 +972,22 @@ function runJokerHooks(draft: BalatroState, on: JokerHook["on"], context?: HookC
         case "money-per-round":
         case "round-money":
           draft.money += effect.value
-          logs.push(`${joker.name}: +$${effect.value}`)
+          logs.push(`${t(joker.name)}: +$${effect.value}`)
           break
         case "money-per-round-scaling": {
           const payout = effect.base + (joker.scaling ?? 0)
           draft.money += payout
-          logs.push(`${joker.name}: +$${payout}`)
+          logs.push(`${t(joker.name)}: +$${payout}`)
           break
         }
         case "money-per-planet": {
           const payout = effect.value * draft.planetsUsed.length
           if (payout > 0) {
             draft.money += payout
-            logs.push(`${joker.name}: +$${payout} (${draft.planetsUsed.length} Planets)`)
+            logs.push(t(
+              "{{name}}: +${{payout}} ({{count}} Planets)",
+              { name: t(joker.name), payout: payout, count: draft.planetsUsed.length },
+            ))
           }
           break
         }
@@ -957,7 +995,7 @@ function runJokerHooks(draft: BalatroState, on: JokerHook["on"], context?: HookC
           const payout = effect.value * Math.floor(draft.money / 5)
           if (payout > 0) {
             draft.money += payout
-            logs.push(`${joker.name}: +$${payout} interest`)
+            logs.push(t("{{name}}: +${{payout}} interest", { name: t(joker.name), payout: payout }))
           }
           break
         }
@@ -965,7 +1003,10 @@ function runJokerHooks(draft: BalatroState, on: JokerHook["on"], context?: HookC
           const payout = effect.value * draft.discardsLeft
           if (payout > 0) {
             draft.money += payout
-            logs.push(`${joker.name}: +$${payout} (${draft.discardsLeft} discards)`)
+            logs.push(t(
+              "{{name}}: +${{payout}} ({{count}} discards)",
+              { name: t(joker.name), payout: payout, count: draft.discardsLeft },
+            ))
           }
           break
         }
@@ -1276,239 +1317,257 @@ export function findCopyTarget(index: number, kind: "copy-left" | "copy-right"):
 function describeEffect(effect: JokerEffect, count = 1): string {
   switch (effect.kind) {
     case "flat-mult":
-      return `+${effect.value} Mult`
+      return t("+{{value}} Mult", { value: effect.value })
     case "flat-chips":
-      return `+${effect.value} Chips`
+      return t("+{{value}} Chips", { value: effect.value })
     case "xmult":
-      return `X${effect.value} Mult`
+      return t("X{{value}} Mult", { value: effect.value })
     case "hand-mult":
-      return `+${effect.value} Mult (${effect.hand})`
+      return t("+{{value}} Mult ({{name}})", { value: effect.value, name: t(effect.hand) })
     case "hand-chips":
-      return `+${effect.value} Chips (${effect.hand})`
+      return t("+{{value}} Chips ({{name}})", { value: effect.value, name: t(effect.hand) })
     case "xmult-hand":
-      return `X${effect.value} Mult (${effect.hand})`
+      return t("X{{value}} Mult ({{name}})", { value: effect.value, name: t(effect.hand) })
     case "suit-mult":
-      return `+${effect.value} Mult (${effect.suit})`
+      return t("+{{value}} Mult ({{name}})", { value: effect.value, name: t(effect.suit) })
     case "suit-chips":
-      return `+${effect.value} Chips (${effect.suit})`
+      return t("+{{value}} Chips ({{name}})", { value: effect.value, name: t(effect.suit) })
     case "suit-xmult":
-      return `X${effect.value} Mult (tracked suit)`
+      return t("X{{value}} Mult (tracked suit)", { value: effect.value })
     case "rank-suit-xmult":
-      return `X${effect.value} Mult (tracked card)`
+      return t("X{{value}} Mult (tracked card)", { value: effect.value })
     case "small-hand-mult":
-      return `+${effect.value} Mult (≤${effect.maxSize} cards)`
+      return t("+{{value}} Mult (≤{{maxSize}} cards)", { value: effect.value, maxSize: effect.maxSize })
     case "joker-count-mult":
-      return `+${effect.perJoker} Mult per Joker`
+      return t("+{{perJoker}} Mult per Joker", { perJoker: effect.perJoker })
     case "empty-slots-mult":
-      return `+${effect.value} Mult per empty slot`
+      return t("+{{value}} Mult per empty slot", { value: effect.value })
     case "rank-mult":
-      return `+${effect.value * count} Mult`
+      return t("+{{value}} Mult", { value: effect.value * count })
     case "rank-chips":
-      return `+${effect.value * count} Chips`
+      return t("+{{value}} Chips", { value: effect.value * count })
     case "rank-chips-mult":
-      return `+${effect.chips * count} Chips, +${effect.mult * count} Mult`
+      return t("+{{chips}} Chips, +{{mult}} Mult", { chips: effect.chips * count, mult: effect.mult * count })
     case "face-mult":
-      return `+${effect.value * count} Mult`
+      return t("+{{value}} Mult", { value: effect.value * count })
     case "face-chips":
-      return `+${effect.value * count} Chips`
+      return t("+{{value}} Chips", { value: effect.value * count })
     case "xmult-played-rank":
-      return `X${effect.value} Mult per ${effect.ranks.join("/")}`
+      return t("X{{value}} Mult per {{ranks}}", { value: effect.value, ranks: effect.ranks.join("/") })
     case "discards-chips":
-      return `+${effect.perDiscard} Chips per discard`
+      return t("+{{perDiscard}} Chips per discard", { perDiscard: effect.perDiscard })
     case "deck-chips":
-      return `+${effect.perCard} Chips per deck card`
+      return t("+{{perCard}} Chips per deck card", { perCard: effect.perCard })
     case "deck-stone-chips":
-      return `+${effect.perCard} Chips per Stone card`
+      return t("+{{perCard}} Chips per Stone card", { perCard: effect.perCard })
     case "deck-steel-xmult":
-      return `X${effect.perCard} Mult per Steel card`
+      return t("X{{perCard}} Mult per Steel card", { perCard: effect.perCard })
     case "deck-erosion-mult":
-      return `+${effect.perCard} Mult per missing card`
+      return t("+{{perCard}} Mult per missing card", { perCard: effect.perCard })
     case "deck-enhanced-xmult":
-      return `X${effect.value} Mult with ${effect.threshold}+ Enhanced cards`
+      return t(
+        "X{{value}} Mult with {{threshold}}+ Enhanced cards",
+        { value: effect.value, threshold: effect.threshold },
+      )
     case "held-king-xmult":
-      return `X${effect.value} Mult per King held`
+      return t("X{{value}} Mult per King held", { value: effect.value })
     case "growth-on-hand":
-      return `+${effect.perPlay} Mult per hand played`
+      return t("+{{perPlay}} Mult per hand played", { perPlay: effect.perPlay })
     case "growth-on-discard":
-      return `+${effect.perDiscard} Mult per discard`
+      return t("+{{perDiscard}} Mult per discard", { perDiscard: effect.perDiscard })
     case "growth-on-skip":
-      return `+${effect.perSkip} Mult per skipped Blind`
+      return t("+{{perSkip}} Mult per skipped Blind", { perSkip: effect.perSkip })
     case "mult-decay-per-round":
-      return `+${effect.start} Mult, -${effect.decay} per round`
+      return t("+{{start}} Mult, -{{decay}} per round", { start: effect.start, decay: effect.decay })
     case "mult-growth-hand-discard":
-      return `+${effect.onHand} Mult per hand, ${effect.onDiscard} per discard`
+      return t(
+        "+{{onHand}} Mult per hand, {{onDiscard}} per discard",
+        { onHand: effect.onHand, onDiscard: effect.onDiscard },
+      )
     case "mult-growth-no-face":
-      return `+${effect.perHand} Mult per face-free hand`
+      return t("+{{perHand}} Mult per face-free hand", { perHand: effect.perHand })
     case "chips-growth-hand":
-      return `+${effect.perPlay} Chips on ${effect.hand}`
+      return t("+{{perPlay}} Chips on {{hand}}", { perPlay: effect.perPlay, hand: t(effect.hand) })
     case "chips-growth-rank":
-      return `+${effect.perPlay} Chips per scored ${effect.rank}`
+      return t("+{{perPlay}} Chips per scored {{rank}}", { perPlay: effect.perPlay, rank: t(effect.rank) })
     case "chips-growth-suit-discard":
-      return `+${effect.perCard} Chips per discarded tracked suit`
+      return t("+{{perCard}} Chips per discarded tracked suit", { perCard: effect.perCard })
     case "mult-growth-hand":
-      return `+${effect.perPlay} Mult on ${effect.hand}`
+      return t("+{{perPlay}} Mult on {{hand}}", { perPlay: effect.perPlay, hand: t(effect.hand) })
     case "mult-per-reroll":
-      return `+${effect.perReroll} Mult per shop reroll`
+      return t("+{{perReroll}} Mult per shop reroll", { perReroll: effect.perReroll })
     case "obelisk":
-      return `X0.2 Mult per off-hand (${effect.perHand})`
+      return t("X0.2 Mult per off-hand ({{perHand}})", { perHand: effect.perHand })
     case "xmult-decay-per-discard":
-      return `X${effect.start} Mult, -X${effect.decay} per discard`
+      return t("X{{start}} Mult, -X{{decay}} per discard", { start: effect.start, decay: effect.decay })
     case "xmult-vampire":
-      return `X0.1 Mult per Enhanced card (${effect.perCard})`
+      return t("X0.1 Mult per Enhanced card ({{perCard}})", { perCard: effect.perCard })
     case "xmult-per-sold":
-      return `X0.25 Mult per card sold (${effect.perSold})`
+      return t("X0.25 Mult per card sold ({{perSold}})", { perSold: effect.perSold })
     case "xmult-per-jack":
-      return `X0.5 Mult per Jack discarded (${effect.perJack})`
+      return t("X0.5 Mult per Jack discarded ({{perJack}})", { perJack: effect.perJack })
     case "xmult-destroyed-face":
-      return `X1 Mult per destroyed face card`
+      return t("X1 Mult per destroyed face card")
     case "xmult-per-discards":
-      return `X1 Mult every ${effect.every} discards`
+      return t("X1 Mult every {{every}} discards", { every: effect.every })
     case "xmult-growth-per-card":
-      return `X0.25 Mult per card added (${effect.perCard})`
+      return t("X0.25 Mult per card added ({{perCard}})", { perCard: effect.perCard })
     case "xmult-held-suits":
-      return `X${effect.value} Mult if held cards match`
+      return t("X{{value}} Mult if held cards match", { value: effect.value })
     case "xmult-per-skip":
-      return `X${effect.perSkip} Mult per skipped Blind`
+      return t("X{{perSkip}} Mult per skipped Blind", { perSkip: effect.perSkip })
     case "mult-at-zero-discards":
-      return `+${effect.value} Mult with no discards`
+      return t("+{{value}} Mult with no discards", { value: effect.value })
     case "xmult-per-uncommon":
-      return `X${effect.value} Mult per Uncommon Joker`
+      return t("X{{value}} Mult per Uncommon Joker", { value: effect.value })
     case "xmult-club-and-other":
-      return `X${effect.value} Mult with Club + other suit`
+      return t("X{{value}} Mult with Club + other suit", { value: effect.value })
     case "xmult-interval":
-      return `X${effect.value} Mult every ${effect.every} plays`
+      return t("X{{value}} Mult every {{every}} plays", { value: effect.value, every: effect.every })
     case "random-mult":
-      return `+0 to +${effect.max} Mult`
+      return t("+0 to +{{max}} Mult", { max: effect.max })
     case "retrigger-final-hand":
-      return "retriggers final hand"
+      return t("retriggers final hand")
     case "retrigger-face":
-      return "retriggers face cards"
+      return t("retriggers face cards")
     case "retrigger-low-rank":
-      return "retriggers 2-5"
+      return t("retriggers 2-5")
     case "retrigger-first":
-      return `retriggers first card ×${effect.count}`
+      return t("retriggers first card ×{{count}}", { count: effect.count })
     case "retrigger-held":
-      return "retriggers held cards"
+      return t("retriggers held cards")
     case "retrigger-plays":
-      return `retriggers all cards for ${effect.count} hands`
+      return t("retriggers all cards for {{count}} hands", { count: effect.count })
     case "copy-left":
-      return "copies the Joker to the left"
+      return t("copies the Joker to the left")
     case "copy-right":
-      return "copies the Joker to the right"
+      return t("copies the Joker to the right")
     case "money-per-round":
-      return `+$${effect.value} per round`
+      return t("+${{value}} per round", { value: effect.value })
     case "money-per-round-scaling":
-      return `+$${effect.base} per round (+$${effect.increase} per Boss)`
+      return t("+${{base}} per round (+${{increase}} per Boss)", { base: effect.base, increase: effect.increase })
     case "money-per-planet":
-      return `+$${effect.value} per unique Planet`
+      return t("+${{value}} per unique Planet", { value: effect.value })
     case "interest-per-5":
-      return `+$${effect.value} interest per $5`
+      return t("+${{value}} interest per $5", { value: effect.value })
     case "money-per-discard-left":
-      return `+$${effect.value} per unused discard`
+      return t("+${{value}} per unused discard", { value: effect.value })
     case "money-per-gold-card":
-      return `+$${effect.value} per Gold card`
+      return t("+${{value}} per Gold card", { value: effect.value })
     case "money-mult":
-      return `+${effect.perDollar} Mult per $1`
+      return t("+{{perDollar}} Mult per $1", { perDollar: effect.perDollar })
     case "money-chips":
-      return `+${effect.perDollar} Chips per $1`
+      return t("+{{perDollar}} Chips per $1", { perDollar: effect.perDollar })
     case "money-held-face-chance":
-      return `$${effect.dollars} · 1 in ${effect.odds} per held face`
+      return t("${{dollars}} · 1 in {{odds}} per held face", { dollars: effect.dollars, odds: effect.odds })
     case "money-face-chance":
-      return `$${effect.dollars} · 1 in ${effect.odds} per face card`
+      return t("${{dollars}} · 1 in {{odds}} per face card", { dollars: effect.dollars, odds: effect.odds })
     case "chance-tarot-rank":
-      return `1 in ${effect.odds} per ${effect.rank} → Tarot`
+      return t("1 in {{odds}} per {{rank}} → Tarot", { odds: effect.odds, rank: t(effect.rank) })
     case "chance-level-hand":
-      return `1 in ${effect.odds} to level the hand`
+      return t("1 in {{odds}} to level the hand", { odds: effect.odds })
     case "money-discard-rank":
-      return `+$${effect.dollars} per discarded tracked rank`
+      return t("+${{dollars}} per discarded tracked rank", { dollars: effect.dollars })
     case "money-hand-match":
-      return `+$${effect.dollars} on the tracked hand`
+      return t("+${{dollars}} on the tracked hand", { dollars: effect.dollars })
     case "money-on-boss-trigger":
-      return `+$${effect.dollars} when the Boss triggers`
+      return t("+${{dollars}} when the Boss triggers", { dollars: effect.dollars })
     case "chance-destroy-self":
-      return `1 in ${effect.odds} to be destroyed`
+      return t("1 in {{odds}} to be destroyed", { odds: effect.odds })
     case "flat-mult-chance-destroy":
-      return `+${effect.value} Mult · 1 in ${effect.odds} destroyed`
+      return t("+{{value}} Mult · 1 in {{odds}} destroyed", { value: effect.value, odds: effect.odds })
     case "round-money":
       return `+$${effect.value}`
     case "hand-size":
-      return `${effect.amount >= 0 ? "+" : ""}${effect.amount} hand size`
+      return t("{{sign}}{{amount}} hand size", { sign: effect.amount >= 0 ? "+" : "", amount: effect.amount })
     case "discards-per-round":
-      return `${effect.amount >= 0 ? "+" : ""}${effect.amount} discard per round`
+      return t("{{sign}}{{amount}} discard per round", { sign: effect.amount >= 0 ? "+" : "", amount: effect.amount })
     case "stat-mods": {
       const parts: string[] = []
-      if (effect.handSize) parts.push(`${effect.handSize > 0 ? "+" : ""}${effect.handSize} hand size`)
-      if (effect.hands) parts.push(`${effect.hands > 0 ? "+" : ""}${effect.hands} hands`)
-      if (effect.discards) parts.push(`${effect.discards > 0 ? "+" : ""}${effect.discards} discards`)
-      if (effect.jokerSlots) parts.push(`${effect.jokerSlots > 0 ? "+" : ""}${effect.jokerSlots} Joker slots`)
-      return parts.join(", ") || "no stat change"
+      if (effect.handSize) parts.push(t(
+        "{{sign}}{{amount}} hand size",
+        { sign: effect.handSize > 0 ? "+" : "", amount: effect.handSize },
+      ))
+      if (effect.hands) parts.push(t(
+        "{{sign}}{{hands}} hands",
+        { sign: effect.hands > 0 ? "+" : "", hands: effect.hands },
+      ))
+      if (effect.discards) parts.push(t(
+        "{{sign}}{{discards}} discards",
+        { sign: effect.discards > 0 ? "+" : "", discards: effect.discards },
+      ))
+      if (effect.jokerSlots) parts.push(t(
+        "{{sign}}{{jokerSlots}} Joker slots",
+        { sign: effect.jokerSlots > 0 ? "+" : "", jokerSlots: effect.jokerSlots },
+      ))
+      return parts.join(", ") || t("no stat change")
     }
     case "hand-size-decay":
-      return `+${effect.start} hand size, -${effect.decay}/round`
+      return t("+{{start}} hand size, -{{decay}}/round", { start: effect.start, decay: effect.decay })
     case "chips-with-hand-size":
-      return `+${effect.chips} Chips, -${effect.handSize} hand size`
+      return t("+{{chips}} Chips, -{{handSize}} hand size", { chips: effect.chips, handSize: effect.handSize })
     case "final-hand-xmult":
-      return `X${effect.value} Mult on final hand`
+      return t("X{{value}} Mult on final hand", { value: effect.value })
     case "first-face-xmult":
-      return `X${effect.value} Mult on first face card`
+      return t("X{{value}} Mult on first face card", { value: effect.value })
     case "four-card-chips":
-      return `+${effect.value} Chips with exactly 4 cards`
+      return t("+{{value}} Chips with exactly 4 cards", { value: effect.value })
     case "held-queen-mult":
-      return `+${effect.value} Mult per held Queen`
+      return t("+{{value}} Mult per held Queen", { value: effect.value })
     case "held-card-rank-mult":
-      return `+${effect.value} Mult per held card`
+      return t("+{{value}} Mult per held card", { value: effect.value })
     case "all-suits-xmult":
-      return `X${effect.value} Mult with all 4 suits`
+      return t("X{{value}} Mult with all 4 suits", { value: effect.value })
     case "repeat-hand-xmult":
-      return `X${effect.value} Mult for a repeat hand`
+      return t("X{{value}} Mult for a repeat hand", { value: effect.value })
     case "joker-sell-mult":
-      return "adds other Jokers' sell value to Mult"
+      return t("adds other Jokers' sell value to Mult")
     case "hand-played-count-mult":
-      return "adds times this hand was played to Mult"
+      return t("adds times this hand was played to Mult")
     case "hiker":
-      return `+${effect.chips} Chips permanently per card`
+      return t("+{{chips}} Chips permanently per card", { chips: effect.chips })
     case "midas-mask":
-      return "played face cards become Gold"
+      return t("played face cards become Gold")
     case "four-fingers":
-      return "Flushes/Straights with 4 cards"
+      return t("Flushes/Straights with 4 cards")
     case "shortcut":
-      return "Straights may skip 1 rank"
+      return t("Straights may skip 1 rank")
     case "smeared":
-      return "suit pairs count together"
+      return t("suit pairs count together")
     case "all-cards-face":
-      return "all cards count as face cards"
+      return t("all cards count as face cards")
     case "splash":
-      return "every played card scores"
+      return t("every played card scores")
     case "double-probabilities":
-      return "doubles listed probabilities"
+      return t("doubles listed probabilities")
     case "allow-duplicates":
-      return "cards may repeat"
+      return t("cards may repeat")
     case "free-planets":
-      return "Planet cards are free"
+      return t("Planet cards are free")
     case "one-free-reroll":
-      return "1 free reroll per shop"
+      return t("1 free reroll per shop")
     case "disable-boss":
-      return "disables Boss effects"
+      return t("disables Boss effects")
     case "disable-boss-on-sell":
-      return "sell to disable the Boss"
+      return t("sell to disable the Boss")
     case "create-tag-on-sell":
-      return `sell to gain ${effect.tag}`
+      return t("sell to gain {{tag}}", { tag: t(effect.tag) })
     case "duplicate-on-sell":
-      return "sell to duplicate a Joker"
+      return t("sell to duplicate a Joker")
     case "prevent-death":
-      return "survives a fatal hand at 25%"
+      return t("survives a fatal hand at 25%")
     case "dna":
-      return "copies a single-card first hand"
+      return t("copies a single-card first hand")
     case "sixth-sense":
-      return "single 6 destroys itself → Spectral"
+      return t("single 6 destroys itself → Spectral")
     case "trading-card":
-      return "single-card first discard → $3"
+      return t("single-card first discard → $3")
     case "vagabond":
-      return "Tarot when playing at $4 or less"
+      return t("Tarot when playing at $4 or less")
     case "superposition":
-      return "Ace + Straight → Tarot"
+      return t("Ace + Straight → Tarot")
     case "passive":
-      return "passive"
+      return t("passive")
   }
 }
 
@@ -1619,7 +1678,10 @@ function scorePlayed(played: PlayingCard[], heldCards: PlayingCard[] = [], boss?
   const baseChips = boss?.kind === "halve-base" ? Math.floor(hand.chips / 2) : hand.chips
   const baseMult = boss?.kind === "halve-base" ? Math.max(1, Math.floor(hand.mult / 2)) : hand.mult
   const scaled = { chips: baseChips, mult: baseMult }
-  steps.push({ source: `Base (${hand.name})`, chips: scaled.chips, mult: scaled.mult, detail: "" })
+  steps.push({ source: t(
+    "Base ({{hand}})",
+    { hand: t(hand.name) },
+  ), chips: scaled.chips, mult: scaled.mult, detail: "" })
 
   for (const [cardIndex, card] of scoring.entries()) {
     const label = `${card.rank}${SUIT_SYMBOL[card.suit]}`
@@ -1633,11 +1695,11 @@ function scorePlayed(played: PlayingCard[], heldCards: PlayingCard[] = [], boss?
     const triggers = Math.max(1, retriggers(card, cardIndex) + 1) + (sealKind(card).startsWith("red") ? 1 : 0)
     for (let i = 0; i < triggers; i++) {
       const add = applyCard(card, scaled)
-      if (add.addChips > 0) parts.push(`+${add.addChips} Chips`)
-      if (add.eChips > 0) parts.push(`+${add.eChips} Chips (Foil)`)
-      if (add.addMult > 0) parts.push(`+${add.addMult} Mult`)
-      if (add.eMult > 0) parts.push(`+${add.eMult} Mult (Holo)`)
-      if (add.xMult !== 1) parts.push(`X${add.xMult} Mult`)
+      if (add.addChips > 0) parts.push(t("+{{value}} Chips", { value: add.addChips }))
+      if (add.eChips > 0) parts.push(t("+{{value}} Chips (Foil)", { value: add.eChips }))
+      if (add.addMult > 0) parts.push(t("+{{value}} Mult", { value: add.addMult }))
+      if (add.eMult > 0) parts.push(t("+{{value}} Mult (Holo)", { value: add.eMult }))
+      if (add.xMult !== 1) parts.push(t("X{{value}} Mult", { value: add.xMult }))
 
       // Retrigger-sensitive Jokers: triboulet, ancient, idol, wee.
       for (const { joker, effect } of effects) {
@@ -1664,32 +1726,38 @@ function scorePlayed(played: PlayingCard[], heldCards: PlayingCard[] = [], boss?
         }
         if (x !== 1) {
           scaled.mult *= x
-          parts.push(`X${x} Mult (${joker.name})`)
+          parts.push(t("X{{value}} Mult ({{name}})", { value: x, name: t(joker.name) }))
         }
       }
 
       const jokerBonus = perCardJokerBonus(card, rules)
       if (jokerBonus.chips > 0) {
         scaled.chips += jokerBonus.chips
-        parts.push(`+${jokerBonus.chips} Chips (${jokerBonus.sources.join(", ")})`)
+        parts.push(t(
+          "+{{value}} Chips ({{name}})",
+          { value: jokerBonus.chips, name: jokerBonus.sources.map((name) => t(name)).join(", ") },
+        ))
       }
       if (jokerBonus.mult > 0) {
         scaled.mult += jokerBonus.mult
-        parts.push(`+${jokerBonus.mult} Mult (${jokerBonus.sources.join(", ")})`)
+        parts.push(t(
+          "+{{value}} Mult ({{name}})",
+          { value: jokerBonus.mult, name: jokerBonus.sources.map((name) => t(name)).join(", ") },
+        ))
       }
 
       // Lucky Card rolls its +20 Mult / $20 independently on each trigger.
       const lucky = rollLucky(card)
       if (lucky.mult > 0) {
         scaled.mult += lucky.mult
-        parts.push(`+${lucky.mult} Mult (Lucky)`)
+        parts.push(t("+{{value}} Mult (Lucky)", { value: lucky.mult }))
       }
       if (lucky.dollars > 0) {
         luckyDollars += lucky.dollars
-        parts.push(`+$${lucky.dollars} (Lucky)`)
+        parts.push(t("+${{dollars}} (Lucky)", { dollars: lucky.dollars }))
       }
     }
-    if (triggers > 1) parts.push(`(${triggers}x)`)
+    if (triggers > 1) parts.push(t("({{triggers}}x)", { triggers: triggers }))
     steps.push({ source: label, chips: scaled.chips, mult: scaled.mult, detail: parts.join(" · ") })
   }
 
@@ -1700,10 +1768,10 @@ function scorePlayed(played: PlayingCard[], heldCards: PlayingCard[] = [], boss?
       const xMult = cardXMult(card, false)
       scaled.mult *= xMult
       steps.push({
-        source: `${card.rank}${SUIT_SYMBOL[card.suit]} (held)`,
+        source: t("{{card}} (held)", { card: `${card.rank}${SUIT_SYMBOL[card.suit]}` }),
         chips: scaled.chips,
         mult: scaled.mult,
-        detail: `X${xMult} Mult`,
+        detail: t("X{{value}} Mult", { value: xMult }),
       })
     }
   }
@@ -2012,10 +2080,10 @@ function scorePlayed(played: PlayingCard[], heldCards: PlayingCard[] = [], boss?
     if (xMult !== 1) scaled.mult *= xMult
     jokerMult += addMult
     const parts: string[] = []
-    if (addChips > 0) parts.push(`+${addChips} Chips`)
-    if (addMult > 0) parts.push(`+${addMult} Mult`)
-    if (xMult !== 1) parts.push(`X${xMult} Mult`)
-    const label = source === joker ? joker.name : `${joker.name} → ${source.name}`
+    if (addChips > 0) parts.push(t("+{{value}} Chips", { value: addChips }))
+    if (addMult > 0) parts.push(t("+{{value}} Mult", { value: addMult }))
+    if (xMult !== 1) parts.push(t("X{{value}} Mult", { value: xMult }))
+    const label = source === joker ? t(joker.name) : `${t(joker.name)} → ${t(source.name)}`
     steps.push({ source: label, chips: scaled.chips, mult: scaled.mult, detail: parts.join(" · ") })
   }
 
@@ -2094,14 +2162,14 @@ function decayJokersOnRoundEnd(draft: BalatroState): string[] {
     joker.roundsHeld = (joker.roundsHeld ?? 0) + 1
     if (joker.rental) {
       draft.money -= 3
-      logs.push(`${joker.name}: -$3 rent`)
+      logs.push(t("{{name}}: -$3 rent", { name: t(joker.name) }))
     }
     switch (effect.kind) {
       case "mult-decay-per-round": {
         const next = Math.max(0, (joker.scaling ?? effect.start) - effect.decay)
         joker.scaling = next
         if (next <= 0) {
-          logs.push(`${joker.name}: melted away`)
+          logs.push(t("{{name}}: melted away", { name: t(joker.name) }))
           return false
         }
         return true
@@ -2110,14 +2178,14 @@ function decayJokersOnRoundEnd(draft: BalatroState): string[] {
         const next = Math.max(0, (joker.scaling ?? effect.start) - effect.decay)
         joker.scaling = next
         if (next <= 0) {
-          logs.push(`${joker.name}: shrivelled away`)
+          logs.push(t("{{name}}: shrivelled away", { name: t(joker.name) }))
           return false
         }
         return true
       }
       case "flat-mult-chance-destroy": {
         if (Math.random() < 1 / effect.odds) {
-          logs.push(`${joker.name}: destroyed`)
+          logs.push(t("{{name}}: destroyed", { name: t(joker.name) }))
           return false
         }
         return true
@@ -2338,7 +2406,10 @@ function applyConsumableEffect(
       // Satellite remembers which Planets this run has used.
       const planet = Object.entries(PLANET_HANDS).find(([, hand]) => hand === effect.hand)?.[0]
       if (planet && !draft.planetsUsed.includes(planet)) draft.planetsUsed.push(planet)
-      return `${effect.hand} → lv.${stat.level} (${stat.chips}×${stat.mult})`
+      return t(
+        "{{hand}} → lv.{{level}} ({{chips}}×{{mult}})",
+        { hand: t(effect.hand), level: stat.level, chips: stat.chips, mult: stat.mult },
+      )
     }
     case "enhance": {
       for (const card of targets) {
@@ -2346,14 +2417,20 @@ function applyConsumableEffect(
         syncCardEffects(card)
         syncFullDeck(draft, card)
       }
-      return targets.length > 0 ? `${effect.label} on ${targets.map(cardLabel).join(" ")}` : undefined
+      return targets.length > 0 ? t(
+        "{{label}} on {{cards}}",
+        { label: t(effect.label), cards: targets.map(cardLabel).join(" ") },
+      ) : undefined
     }
     case "change-suit": {
       for (const card of targets) {
         card.suit = effect.suit
         syncFullDeck(draft, card)
       }
-      return targets.length > 0 ? `${effect.label} on ${targets.map(cardLabel).join(" ")}` : undefined
+      return targets.length > 0 ? t(
+        "{{label}} on {{cards}}",
+        { label: t(effect.label), cards: targets.map(cardLabel).join(" ") },
+      ) : undefined
     }
     case "upgrade-rank": {
       const order: Rank[] = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"]
@@ -2367,7 +2444,7 @@ function applyConsumableEffect(
         syncFullDeck(draft, card)
         changed.push(cardLabel(card))
       }
-      return changed.length > 0 ? `rank up: ${changed.join(" ")}` : undefined
+      return changed.length > 0 ? t("rank up: {{cards}}", { cards: changed.join(" ") }) : undefined
     }
     case "destroy": {
       const ids = new Set(targets.map((card) => card.id))
@@ -2376,11 +2453,11 @@ function applyConsumableEffect(
       draft.fullDeck = draft.fullDeck.filter((card) => !ids.has(card.id))
       // Jokers that react to destroyed cards.
       if (targets.length > 0) runJokerHooks(draft, "card-destroyed")
-      return targets.length > 0 ? `destroyed ${targets.map(cardLabel).join(" ")}` : undefined
+      return targets.length > 0 ? t("destroyed {{cards}}", { cards: targets.map(cardLabel).join(" ") }) : undefined
     }
     case "copy-card": {
       // The first selected card becomes a copy of the second.
-      if (targets.length < 2) return "select 2 cards"
+      if (targets.length < 2) return t("select 2 cards")
       const [source, template] = targets
       if (!source || !template) return undefined
       const before = cardLabel(source)
@@ -2416,12 +2493,12 @@ function applyConsumableEffect(
         const pick = pool[Math.floor(Math.random() * pool.length)]
         if (!pick) break
         draft.consumables.push({ ...pick, id: `${pick.id}-gen-${Date.now()}-${i}` })
-        created.push(pick.name)
+        created.push(t(pick.name))
       }
-      return created.length > 0 ? `created ${created.join(", ")}` : "no room"
+      return created.length > 0 ? t("created {{names}}", { names: created.join(", ") }) : t("no room")
     }
     case "create-joker": {
-      if (draft.jokers.length >= draft.jokerSlots) return "no room"
+      if (draft.jokers.length >= draft.jokerSlots) return t("no room")
       const pick = JOKER_POOL[Math.floor(Math.random() * JOKER_POOL.length)]!
       draft.jokers.push({
         id: `j-judgement-${Date.now()}`,
@@ -2432,16 +2509,16 @@ function applyConsumableEffect(
         effect: pick.effect,
         hooks: pick.hooks,
       })
-      return `created ${pick.name}`
+      return t("created {{names}}", { names: t(pick.name) })
     }
     case "enhance-random": {
       const candidates = draft.jokers.filter((joker) => !joker.edition)
-      if (candidates.length === 0) return "no eligible Joker"
-      if (Math.random() >= 0.25) return "nothing happened"
+      if (candidates.length === 0) return t("no eligible Joker")
+      if (Math.random() >= 0.25) return t("nothing happened")
       const target = candidates[Math.floor(Math.random() * candidates.length)]!
       const editions = ["Foil", "Holographic", "Polychrome"]
       target.edition = editions[Math.floor(Math.random() * editions.length)]!
-      return `${target.name} \u2192 ${target.edition}`
+      return `${t(target.name)} \u2192 ${t(target.edition)}`
     }
     case "add-seal": {
       for (const card of targets) {
@@ -2449,13 +2526,18 @@ function applyConsumableEffect(
         syncCardEffects(card)
         syncFullDeck(draft, card)
       }
-      return targets.length > 0 ? `${effect.seal} Seal on ${targets.map(cardLabel).join(" ")}` : undefined
+      return targets.length > 0
+        ? t("{{seal}} on {{cards}}", { seal: t(`${effect.seal} Seal`), cards: targets.map(cardLabel).join(" ") })
+        : undefined
     }
     case "add-edition": {
       const candidates = draft.jokers.filter((joker) => !joker.edition)
-      if (candidates.length === 0) return "no eligible Joker"
+      if (candidates.length === 0) return t("no eligible Joker")
       for (const joker of candidates) joker.edition = effect.edition
-      return `${effect.edition} on ${candidates.map((joker) => joker.name).join(", ")}`
+      return t(
+        "{{label}} on {{cards}}",
+        { label: t(effect.edition), cards: candidates.map((joker) => t(joker.name)).join(", ") },
+      )
     }
     case "random-edition": {
       const editions = ["Foil", "Holographic", "Polychrome"]
@@ -2465,7 +2547,10 @@ function applyConsumableEffect(
         syncCardEffects(card)
         syncFullDeck(draft, card)
       }
-      return targets.length > 0 ? `${edition} on ${targets.map(cardLabel).join(" ")}` : undefined
+      return targets.length > 0 ? t(
+        "{{label}} on {{cards}}",
+        { label: t(edition), cards: targets.map(cardLabel).join(" ") },
+      ) : undefined
     }
     case "copy-card-count": {
       const template = targets[0]
@@ -2483,29 +2568,36 @@ function applyConsumableEffect(
         growOnCardAdded(draft)
         created.push(cardLabel(copy))
       }
-      return created.length > 0 ? `copied ${cardLabel(template)} x${created.length}` : "deck is full"
+      return created.length > 0 ? t(
+        "copied {{card}} x{{count}}",
+        { card: cardLabel(template), count: created.length },
+      ) : t("deck is full")
     }
     case "copy-joker": {
-      if (draft.jokers.length === 0) return "no Joker to copy"
+      if (draft.jokers.length === 0) return t("no Joker to copy")
       const source = draft.jokers[Math.floor(Math.random() * draft.jokers.length)]!
       const copy = { ...source, id: `${source.id}-copy-${Date.now()}` }
       draft.jokers = [copy]
-      return `kept only a copy of ${source.name}`
+      return t("kept only a copy of {{source}}", { source: t(source.name) })
     }
     case "negative-joker": {
       const candidates = draft.jokers.filter((joker) => !joker.edition)
-      if (candidates.length === 0) return "no eligible Joker"
+      if (candidates.length === 0) return t("no eligible Joker")
       const target = candidates[Math.floor(Math.random() * candidates.length)]!
       target.edition = "Negative"
       draft.handSize = Math.max(1, draft.handSize + effect.jokerSlots)
-      return `${target.name} \u2192 Negative \u00b7 hand size ${draft.handSize}`
+      return t("{{name}} → {{edition}} · hand size {{handSize}}", {
+        name: t(target.name),
+        edition: t("Negative"),
+        handSize: draft.handSize,
+      })
     }
     case "convert-all-suit": {
       for (const card of draft.hand) {
         card.suit = effect.suit
         syncFullDeck(draft, card)
       }
-      return `all hand cards \u2192 ${effect.suit}`
+      return t("all hand cards → {{value}}", { value: t(effect.suit) })
     }
     case "convert-all-rank": {
       for (const card of draft.hand) {
@@ -2513,7 +2605,7 @@ function applyConsumableEffect(
         card.chips = RANK_CHIPS[effect.rank]
         syncFullDeck(draft, card)
       }
-      return `all hand cards \u2192 ${effect.rank}`
+      return t("all hand cards → {{value}}", { value: t(effect.rank) })
     }
     case "level-all-hands": {
       for (const stat of draft.pokerHands) {
@@ -2521,7 +2613,7 @@ function applyConsumableEffect(
         stat.chips += stat.chipsPerLevel
         stat.mult += stat.multPerLevel
       }
-      return "every poker hand +1 level"
+      return t("every poker hand +1 level")
     }
     case "destroy-random": {
       const removed: string[] = []
@@ -2537,18 +2629,20 @@ function applyConsumableEffect(
       // Immolate pays out after clearing cards.
       if (effect.dollars) draft.money += effect.dollars
       const reward = effect.dollars ? ` (+$${effect.dollars})` : ""
-      return removed.length > 0 ? `destroyed ${removed.join(" ")}${reward}` : `no cards in hand${reward}`
+      return removed.length > 0
+        ? t("destroyed {{cards}}{{reward}}", { cards: removed.join(" "), reward: reward })
+        : t("no cards in hand{{reward}}", { reward: reward })
     }
     case "create-spectral": {
-      if (draft.consumables.length >= draft.consumableSlots) return "no room"
+      if (draft.consumables.length >= draft.consumableSlots) return t("no room")
       const pool = CONSUMABLE_POOL.filter((item) => item.kind === "Spectral")
       const pick = pool[Math.floor(Math.random() * pool.length)]
       if (!pick) return undefined
       draft.consumables.push({ ...pick, id: `${pick.id}-gen-${Date.now()}` })
-      return `created ${pick.name}`
+      return t("created {{names}}", { names: t(pick.name) })
     }
     case "create-legendary": {
-      if (draft.jokers.length >= draft.jokerSlots) return "no room"
+      if (draft.jokers.length >= draft.jokerSlots) return t("no room")
       // A negative value means the card zeroes out the player's money.
       const zeroMoney = effect.dollars < 0
       const pick = JOKER_POOL[Math.floor(Math.random() * JOKER_POOL.length)]!
@@ -2562,7 +2656,7 @@ function applyConsumableEffect(
         hooks: pick.hooks,
       })
       if (zeroMoney) draft.money = 0
-      return `created ${pick.name}${zeroMoney ? " · money set to $0" : ""}`
+      return t("created {{item}}{{note}}", { item: t(pick.name), note: zeroMoney ? t(" · money set to $0") : "" })
     }
   }
 }
@@ -2573,65 +2667,74 @@ function applyVoucher(draft: BalatroState, effect: VoucherEffect | undefined, na
   switch (effect.kind) {
     case "joker-slot":
       draft.jokerSlots += effect.amount
-      return `+${effect.amount} Joker slot`
+      return t("+{{amount}} Joker slot", { amount: effect.amount })
     case "consumable-slot":
       draft.consumableSlots += effect.amount
-      return `+${effect.amount} consumable slot`
+      return t("+{{amount}} consumable slot", { amount: effect.amount })
     case "hand-size":
       draft.handSize += effect.amount
-      return `+${effect.amount} hand size`
+      return t("+{{amount}} hand size", { amount: effect.amount })
     case "hands-per-round":
       draft.maxHands += effect.amount
-      return `+${effect.amount} hand per round`
+      return t("+{{amount}} hand per round", { amount: effect.amount })
     case "discards-per-round":
       draft.maxDiscards += effect.amount
-      return `+${effect.amount} discard per round`
+      return t("+{{amount}} discard per round", { amount: effect.amount })
     case "shop-slots":
       draft.shopSlots += effect.amount
-      return `+${effect.amount} shop slot`
+      return t("+{{amount}} shop slot", { amount: effect.amount })
     case "reroll-discount":
       draft.rerollDiscount += effect.amount
-      return `rerolls cost $${effect.amount} less`
+      return t("rerolls cost ${{amount}} less", { amount: effect.amount })
     case "interest-cap":
       draft.interestCap = effect.amount
-      return `interest cap $${effect.amount}`
+      return t("interest cap ${{amount}}", { amount: effect.amount })
     case "planet-mult":
       draft.planetXMult = effect.value
-      return `Planets give X${effect.value} Mult`
+      return t("Planets give X{{value}} Mult", { value: effect.value })
     case "shop-enhancements":
       draft.shopEnhancements = true
-      return `shop playing cards may be enhanced`
+      return t("shop playing cards may be enhanced")
     case "discount":
       draft.shopDiscount = effect.percent
-      return `${effect.percent}% off shop`
+      return t("{{percent}}% off shop", { percent: effect.percent })
     case "shop-rate": {
       const key = effect.rate === "playing_card" ? "playingCard" : effect.rate
       // Merchant / Tycoon replace the base rate rather than stacking.
       const base = key === "tarot" ? 4 : key === "planet" ? 4 : 4
       draft.shopRates[key] = base * effect.value
-      return `${effect.rate} cards appear ${effect.value}X more often`
+      return t("{{rate}} cards appear {{value}}X more often", { rate: t(effect.rate), value: effect.value })
     }
     case "edition-rate":
       draft.editionRate = effect.value
-      return `edition cards appear ${effect.value}X more often`
+      return t("edition cards appear {{value}}X more often", { value: effect.value })
     case "spectral-in-arcana":
       draft.spectralInArcana = true
-      return `Spectral cards may appear in Arcana Packs`
+      return t("Spectral cards may appear in Arcana Packs")
     case "telescope":
       draft.telescope = true
-      return `Celestial Packs guarantee your most played Planet`
+      return t("Celestial Packs guarantee your most played Planet")
     case "boss-reroll":
       draft.bossRerolls = effect.free
-      return effect.free < 0 ? "Boss Blind can be rerolled freely" : `${effect.free} Boss reroll per Ante`
+      return effect.free < 0 ? t("Boss Blind can be rerolled freely") : t(
+        "{{free}} Boss reroll per Ante",
+        { free: effect.free },
+      )
     case "ease-ante": {
       draft.ante = Math.max(1, draft.ante - effect.amount)
       if (effect.hands) draft.maxHands = Math.max(1, draft.maxHands - effect.hands)
       if (effect.discards) draft.maxDiscards = Math.max(0, draft.maxDiscards - effect.discards)
-      const costs = [effect.hands ? `-${effect.hands} hand` : "", effect.discards ? `-${effect.discards} discard` : ""]
-      return `-${effect.amount} Ante${costs.some(Boolean) ? `, ${costs.filter(Boolean).join(", ")}` : ""}`
+      const costs = [
+        effect.hands ? t("-{{hands}} hand", { hands: effect.hands }) : "",
+        effect.discards ? t("-{{discards}} discard", { discards: effect.discards }) : "",
+      ]
+      return t(
+        "-{{amount}} Ante{{costs}}",
+        { amount: effect.amount, costs: costs.some(Boolean) ? `, ${costs.filter(Boolean).join(", ")}` : "" },
+      )
     }
     case "none":
-      return "nothing happened"
+      return t("nothing happened")
   }
 }
 
@@ -2672,17 +2775,17 @@ function applyTagOnPickup(draft: BalatroState, tag: TagItem): string | undefined
     case "money-per-skip": {
       const gained = draft.skips * effect.perSkip
       draft.money += gained
-      return `+$${gained} (${draft.skips} skips)`
+      return t("+${{gained}} ({{count}} skips)", { gained: gained, count: draft.skips })
     }
     case "money-per-unused-discard": {
       const gained = draft.unusedDiscards * effect.perDiscard
       draft.money += gained
-      return `+$${gained} (${draft.unusedDiscards} unused discards)`
+      return t("+${{gained}} ({{count}} unused discards)", { gained: gained, count: draft.unusedDiscards })
     }
     case "money-per-played-hand": {
       const gained = draft.handsPlayed * effect.perHand
       draft.money += gained
-      return `+$${gained} (${draft.handsPlayed} hands)`
+      return t("+${{gained}} ({{count}} hands)", { gained: gained, count: draft.handsPlayed })
     }
     case "double-money": {
       const gained = Math.min(effect.max, Math.max(0, draft.money))
@@ -2704,36 +2807,39 @@ function applyTagOnPickup(draft: BalatroState, tag: TagItem): string | undefined
           hooks: pick.hooks,
         })
       }
-      return count > 0 ? `${count} free Joker(s)` : "no room for Jokers"
+      return count > 0 ? t("{{count}} free Joker(s)", { count: count }) : t("no room for Jokers")
     }
     case "free-reroll":
       draft.rerollFree = true
-      return "next shop rerolls start at $0"
+      return t("next shop rerolls start at $0")
     case "free-shop":
       draft.shopFree = true
-      return "next shop items are free"
+      return t("next shop items are free")
     case "extra-voucher":
       draft.extraVoucher = true
-      return "next shop gains a Voucher"
+      return t("next shop gains a Voucher")
     case "free-joker-rarity":
       draft.freeJokerRarity = effect.rarity
-      return `next shop has a free ${effect.rarity} Joker`
+      return t("next shop has a free {{rarity}} Joker", { rarity: t(effect.rarity) })
     case "free-joker-edition":
       draft.freeJokerEdition = effect.edition
-      return `next shop Joker is free and ${effect.edition}`
+      return t("next shop Joker is free and {{edition}}", { edition: t(effect.edition) })
     case "hand-size-next":
       draft.nextHandSizeBonus += effect.amount
-      return `+${effect.amount} hand size next round`
+      return t("+{{amount}} hand size next round", { amount: effect.amount })
     case "free-pack":
-      return `free ${effect.mega ? "Mega " : ""}${effect.packKind} Pack next shop`
+      return t(
+        "free {{mega}}{{packKind}} Pack next shop",
+        { mega: effect.mega ? t("Mega ") : "", packKind: t(effect.packKind) },
+      )
     case "reroll-boss":
-      return "Boss Blind rerolled"
+      return t("Boss Blind rerolled")
     case "money-after-boss":
-      return `+$${effect.amount} after defeating the Boss`
+      return t("+${{amount}} after defeating the Boss", { amount: effect.amount })
     case "upgrade-hand":
-      return `poker hand upgraded ${effect.levels} level(s)`
+      return t("poker hand upgraded {{levels}} level(s)", { levels: effect.levels })
     case "copy-next-tag":
-      return "next Tag is copied"
+      return t("next Tag is copied")
   }
 }
 
@@ -2785,14 +2891,23 @@ function bossPlayError(boss: BossEffect | undefined, cards: PlayingCard[], handN
   if (!boss || bossSuppressed(state)) return undefined
   switch (boss.kind) {
     case "require-exact-cards":
-      if (cards.length !== boss.count) return `${state.blinds[state.currentBlindIndex]?.name}: must play exactly ${boss.count} cards`
+      if (cards.length !== boss.count) return t(
+        "{{blind}}: must play exactly {{count}} cards",
+        { blind: t(String(state.blinds[state.currentBlindIndex]?.name)), count: boss.count },
+      )
       return undefined
     case "no-repeat-hand":
-      if (state.bossHandsPlayed.includes(handName)) return `${state.blinds[state.currentBlindIndex]?.name}: ${handName} was already played this round`
+      if (state.bossHandsPlayed.includes(handName)) return t(
+        "{{blind}}: {{hand}} was already played this round",
+        { blind: t(String(state.blinds[state.currentBlindIndex]?.name)), hand: t(handName) },
+      )
       return undefined
     case "one-hand-type":
       if (state.bossOnlyHand && state.bossOnlyHand !== handName) {
-        return `${state.blinds[state.currentBlindIndex]?.name}: only ${state.bossOnlyHand} is allowed this round`
+        return t(
+          "{{blind}}: only {{hand}} is allowed this round",
+          { blind: t(String(state.blinds[state.currentBlindIndex]?.name)), hand: t(state.bossOnlyHand) },
+        )
       }
       return undefined
     default:
@@ -2958,7 +3073,10 @@ export const balatroStore = {
     )
     const deckName = deck?.name ?? deckId
     const stake = STAKES.find((s) => s.id === stakeId)?.name ?? stakeId
-    pushMessage("dealer", formatLog(`New Run started — **${deckName}** · **${stake}**`))
+    pushMessage("dealer", formatLog(t(
+      "New Run started — **{{deck}}** · **{{stake}}**",
+      { deck: t(deckName), stake: t(stake) },
+    )))
   },
 
   abandonRun() {
@@ -3005,7 +3123,7 @@ export const balatroStore = {
     )
     const blind = state.blinds[state.currentBlindIndex]
     if (!blind) return
-    pushDivider(`Ante ${state.ante}/${state.maxAnte} · ${blind.name}`)
+    pushDivider(t("Ante {{ante}}/{{max}} · {{blind}}", { ante: state.ante, max: state.maxAnte, blind: t(blind.name) }))
     if (hookLogs.length > 0) pushMessage("dealer", formatLog(hookLogs.join(" · ")))
     await streamMessages({
       steps: drawOrder.map((_, count) => ({
@@ -3048,23 +3166,34 @@ export const balatroStore = {
     const effect = effectLog ? ` · ${effectLog}` : ""
     pushMessage(
       "dealer",
-      formatLog(`Skipped **${blind.name}**${tag ? ` → gained Tag: **${tag.name}** (${tag.description})${effect}` : ""}`),
+      formatLog(
+        t("Skipped **{{blind}}**{{rest}}", {
+          blind: t(blind.name),
+          rest: tag
+            ? t(" → gained Tag: **{{tag}}** ({{description}}){{effect}}", {
+                tag: t(tag.name),
+                description: t(tag.description),
+                effect,
+              })
+            : "",
+        }),
+      ),
     )
     return true
   },
 
   /** Director's Cut / Retcon: swaps the Boss Blind for a different one for $10. */
   rerollBoss(price = 10): { ok: boolean; reason?: string } {
-    if (state.phase !== "blinds") return { ok: false, reason: "Blinds are already locked in" }
+    if (state.phase !== "blinds") return { ok: false, reason: t("Blinds are already locked in") }
     // The original only reveals the Boss once the Small and Big Blinds are done.
-    if (state.currentBlindIndex !== 2) return { ok: false, reason: "Boss Blind is not up yet" }
-    if (state.bossRerolls === 0) return { ok: false, reason: "Needs Director's Cut" }
+    if (state.currentBlindIndex !== 2) return { ok: false, reason: t("Boss Blind is not up yet") }
+    if (state.bossRerolls === 0) return { ok: false, reason: t("Needs Director's Cut") }
     if (state.bossRerolls > 0 && state.bossRerollsUsed >= state.bossRerolls) {
-      return { ok: false, reason: "No Boss rerolls left this Ante" }
+      return { ok: false, reason: t("No Boss rerolls left this Ante") }
     }
-    if (state.money < price) return { ok: false, reason: `Need $${price}` }
+    if (state.money < price) return { ok: false, reason: t("Need ${{cost}}", { cost: price }) }
     const current = state.blinds.find((blind) => blind.kind === "boss")
-    if (!current) return { ok: false, reason: "No Boss Blind" }
+    if (!current) return { ok: false, reason: t("No Boss Blind") }
 
     let nextName = ""
     setState(
@@ -3078,7 +3207,10 @@ export const balatroStore = {
         nextName = fresh.name
       }),
     )
-    pushMessage("dealer", formatLog(`Rerolled Boss Blind → **${nextName}** (-$${price}) · Money: **$${state.money}**`))
+    pushMessage("dealer", formatLog(t(
+      "Rerolled Boss Blind → **{{blind}}** (-${{price}}) · Money: **${{money}}**",
+      { blind: t(nextName), price: price, money: state.money },
+    )))
     return { ok: true }
   },
 
@@ -3167,9 +3299,9 @@ export const balatroStore = {
   },
 
   async playIndices(indices: number[]): Promise<{ ok: boolean; ended?: boolean; error?: string }> {
-    if (state.animating) return { ok: false, error: "Animation in progress" }
-    if (state.phase !== "playing") return { ok: false, error: "Not in a blind" }
-    if (state.handsLeft <= 0) return { ok: false, error: "No hands remaining" }
+    if (state.animating) return { ok: false, error: t("Animation in progress") }
+    if (state.phase !== "playing") return { ok: false, error: t("Not in a blind") }
+    if (state.handsLeft <= 0) return { ok: false, error: t("No hands remaining") }
     const picked = pickCards(indices, state.hand.length, "play")
     if ("error" in picked) return { ok: false, error: picked.error }
     const unique = picked.indices
@@ -3198,7 +3330,10 @@ export const balatroStore = {
     )
     const shatteredIds = new Set(shattered.map((card) => card.id))
 
-    pushMessage("user", `/play ${played.map(cardLabel).join(" ")} · ${handEval.name}`)
+    pushMessage("user", t(
+      "/play {{cards}} · {{name}}",
+      { cards: played.map(cardLabel).join(" "), name: t(handEval.name) },
+    ))
 
     const firstHandOfRound = state.handsPlayed === 0
     let ended = false
@@ -3348,7 +3483,10 @@ export const balatroStore = {
                 section: "card",
                 kind: "joker",
                 name: pick.name,
-                description: `${pick.description} · Free (${rarity} Tag)`,
+                description: t(
+                  "{{description}} · Free ({{rarity}} Tag)",
+                  { description: t(pick.description), rarity: t(rarity) },
+                ),
                 price: 0,
                 joker: {
                   id: `j-free-${Date.now()}`,
@@ -3424,8 +3562,11 @@ export const balatroStore = {
       steps: handEval.steps,
     })
     const notices: string[] = []
-    if (goldSealMoney > 0) notices.push(`Gold Seal +$${goldSealMoney}`)
-    if (shattered.length > 0) notices.push(`Glass shattered: ${shattered.map(cardLabel).join(" ")}`)
+    if (goldSealMoney > 0) notices.push(t("Gold Seal +${{goldSealMoney}}", { goldSealMoney: goldSealMoney }))
+    if (shattered.length > 0) notices.push(t(
+      "Glass shattered: {{cards}}",
+      { cards: shattered.map(cardLabel).join(" ") },
+    ))
     const full = notices.length > 0 ? `${result}\n\n*${notices.join(" · ")}*` : result
     if (!cashOutSummary) {
       await streamMessages({ steps: revealSteps(full), final: full, follow: after })
@@ -3450,16 +3591,16 @@ export const balatroStore = {
   },
 
   async discardIndices(indices: number[]): Promise<{ ok: boolean; error?: string }> {
-    if (state.animating) return { ok: false, error: "Animation in progress" }
-    if (state.phase !== "playing") return { ok: false, error: "Not in a blind" }
-    if (state.discardsLeft <= 0) return { ok: false, error: "No discards remaining" }
+    if (state.animating) return { ok: false, error: t("Animation in progress") }
+    if (state.phase !== "playing") return { ok: false, error: t("Not in a blind") }
+    if (state.discardsLeft <= 0) return { ok: false, error: t("No discards remaining") }
     const picked = pickCards(indices, state.hand.length, "discard")
     if ("error" in picked) return { ok: false, error: picked.error }
     const unique = picked.indices
 
     const discarded = unique.map((i) => state.hand[i - 1])
     const discardedIds = new Set(discarded.map((c) => c.id))
-    pushMessage("user", `/discard ${discarded.map(cardLabel).join(" ")}`)
+    pushMessage("user", t("/discard {{cards}}", { cards: discarded.map(cardLabel).join(" ") }))
 
     let drawn: PlayingCard[] = []
     let purpleSeals = 0
@@ -3519,7 +3660,7 @@ export const balatroStore = {
         drawn = drawUpToHandSize(draft)
       }),
     )
-    const sealNote = purpleSeals > 0 ? ` · Purple Seal → +${purpleSeals} Tarot` : ""
+    const sealNote = purpleSeals > 0 ? t(" · Purple Seal → +{{count}} Tarot", { count: purpleSeals }) : ""
     const hookNote = hookLogs.length > 0 ? ` · ${hookLogs.join(" · ")}` : ""
     pushMessage("dealer", formatDiscardResult(discarded, state.discardsLeft) + sealNote + hookNote)
     const pending = new Set(drawn.map((card) => card.id))
@@ -3534,7 +3675,7 @@ export const balatroStore = {
   },
 
   preview(indices: number[], verb: "play" | "discard") {
-    if (verb === "discard" && state.discardsLeft <= 0) return { error: "No discards remaining" }
+    if (verb === "discard" && state.discardsLeft <= 0) return { error: t("No discards remaining") }
     const picked = pickCards(indices, state.hand.length, verb)
     if ("error" in picked) return { error: picked.error }
     const cards = picked.indices.map((i) => state.hand[i - 1])
@@ -3550,13 +3691,13 @@ export const balatroStore = {
   },
 
   buyIndices(indices: number[]): { ok: boolean; openedPack?: boolean; reason?: string } {
-    if (state.phase !== "shop") return { ok: false, reason: "Shop is not open" }
+    if (state.phase !== "shop") return { ok: false, reason: t("Shop is not open") }
     const items = state.shopItems.filter((item) => !item.sold)
     const unique = [...new Set(indices)].filter((i) => i >= 1 && i <= items.length)
-    if (unique.length === 0) return { ok: false, reason: `Select 1 to ${items.length}` }
+    if (unique.length === 0) return { ok: false, reason: t("Select 1 to {{length}}", { length: items.length }) }
     let result: { ok: boolean; openedPack?: boolean; reason?: string } = {
       ok: false,
-      reason: "Nothing bought",
+      reason: t("Nothing bought"),
     }
     for (const index of unique) {
       result = this.buyShopItem(items[index - 1]!.id)
@@ -3569,7 +3710,7 @@ export const balatroStore = {
 
   buyShopItem(itemId: string): { ok: boolean; openedPack?: boolean; reason?: string } {
     const item = state.shopItems.find((i) => i.id === itemId)
-    if (!item) return { ok: false, reason: "Item not found" }
+    if (!item) return { ok: false, reason: t("Item not found") }
     const check = this.canBuyShopItem(item)
     if (!check.allowed) return { ok: false, reason: check.reason }
 
@@ -3647,8 +3788,9 @@ export const balatroStore = {
       }),
     )
 
-    const bought = voucherLog ? `Bought **${item.name}** (-$${paid}) · ${voucherLog}` : `Bought **${item.name}** (-$${paid})`
-    pushMessage("dealer", formatLog(`${bought} · Money: **$${state.money}**`))
+    const base = t("Bought **{{name}}** (-${{paid}})", { name: t(item.name), paid: paid })
+    const bought = voucherLog ? t("{{bought}} · {{voucher}}", { bought: base, voucher: voucherLog }) : base
+    pushMessage("dealer", formatLog(t("{{bought}} · Money: **${{money}}**", { bought: bought, money: state.money })))
     setState(produce((draft) => refreshLastMessageAtEnd(draft, "shop", formatShopMessage(draft))))
     return { ok: true, openedPack }
   },
@@ -3660,7 +3802,7 @@ export const balatroStore = {
     // Reroll Surplus / Glut permanently discount every reroll.
     const base = Math.max(0, state.rerollCost - state.rerollDiscount)
     const cost = free ? 0 : base
-    if (state.money < cost) return { ok: false, reason: `Need $${cost}` }
+    if (state.money < cost) return { ok: false, reason: t("Need ${{cost}}", { cost: cost }) }
     setState(
       produce((draft) => {
         draft.money -= cost
@@ -3682,8 +3824,8 @@ export const balatroStore = {
         draft.shopItems = [...refreshed.filter((i) => i.section === "card"), ...kept]
       }),
     )
-    const label = cost === 0 ? "Rerolled Shop (free)" : `Rerolled Shop (-$${cost})`
-    pushMessage("dealer", formatLog(`${label} · Money: **$${state.money}**`))
+    const label = cost === 0 ? t("Rerolled Shop (free)") : t("Rerolled Shop (-${{cost}})", { cost: cost })
+    pushMessage("dealer", formatLog(t("{{bought}} · Money: **${{money}}**", { bought: label, money: state.money })))
     setState(produce((draft) => refreshLastMessageAtEnd(draft, "shop", formatShopMessage(draft))))
     return { ok: true }
   },
@@ -3717,7 +3859,7 @@ export const balatroStore = {
 
   /** Victory: carry the same run into Ante 9+ instead of ending it. */
   endlessMode() {
-    if (state.phase !== "victory") return { ok: false, reason: "Run is over" }
+    if (state.phase !== "victory") return { ok: false, reason: t("Run is over") }
     setState(
       produce((draft) => {
         draft.maxAnte += 8
@@ -3734,7 +3876,7 @@ export const balatroStore = {
         draft.shopItems = createShopItems(shopSeed++, shopConfigFor(draft))
       }),
     )
-    pushDivider(`Ante ${state.ante}/${state.maxAnte} · Endless`)
+    pushDivider(t("Ante {{ante}}/{{max}} · Endless", { ante: state.ante, max: state.maxAnte }))
     return { ok: true }
   },
 
@@ -3773,8 +3915,8 @@ export const balatroStore = {
       }),
     )
 
-    const suffix = targetCardIds?.length ? ` on ${targetCardIds.length} card(s)` : ""
-    pushMessage("dealer", formatLog(`Pack: used/took **${opt.name}**${suffix}`))
+    const suffix = targetCardIds?.length ? t(" on {{length}} card(s)", { length: targetCardIds.length }) : ""
+    pushMessage("dealer", formatLog(t("Pack: used/took **{{name}}**{{suffix}}", { name: itemName(opt), suffix: suffix })))
     return { ok: true, done }
   },
 
@@ -3788,7 +3930,10 @@ export const balatroStore = {
         hookLogs = runJokerHooks(draft, "pack-skip")
       }),
     )
-    pushMessage("dealer", formatLog(`Skipped **${name}**${hookLogs.length > 0 ? ` · ${hookLogs.join(" · ")}` : ""}`))
+    pushMessage("dealer", formatLog(t(
+      "Skipped **{{blind}}**{{rest}}",
+      { blind: t(name), rest: hookLogs.length > 0 ? ` · ${hookLogs.join(" · ")}` : "" },
+    )))
   },
 
   moveJoker(index: number, delta: -1 | 1) {
@@ -3817,13 +3962,13 @@ export const balatroStore = {
         switch (effect.kind) {
           case "disable-boss-on-sell":
             draft.bossDisabled = true
-            log = "Boss Blind disabled"
+            log = t("Boss Blind disabled")
             break
           case "create-tag-on-sell": {
             const tag = TAG_POOL.find((entry) => entry.name === effect.tag)
             if (tag) {
               draft.tags.push({ ...tag, triggered: false })
-              log = `gained ${tag.name}`
+              log = t("gained {{tag}}", { tag: t(tag.name) })
             }
             break
           }
@@ -3835,7 +3980,7 @@ export const balatroStore = {
               id: `${pick.id}-copy-${Date.now()}`,
               hooks: pick.hooks ? [...pick.hooks] : undefined,
             })
-            log = `duplicated ${pick.name}`
+            log = t("duplicated {{item}}", { item: t(pick.name) })
             break
           }
           case "xmult-per-sold":
@@ -3858,7 +4003,10 @@ export const balatroStore = {
     )
     pushMessage(
       "dealer",
-      formatLog(`Sold Joker **${joker.name}** (+$${joker.sellValue})${log ? ` · ${log}` : ""} · Money: **$${state.money}**`),
+      formatLog(t(
+        "Sold Joker **{{name}}** (+${{sellValue}}){{log}} · Money: **${{money}}**",
+        { name: t(joker.name), sellValue: joker.sellValue, log: log ? ` · ${log}` : "", money: state.money },
+      )),
     )
     if (state.phase === "shop") {
       setState(produce((draft) => refreshLastMessageAtEnd(draft, "shop", formatShopMessage(draft))))
@@ -3890,7 +4038,10 @@ export const balatroStore = {
       }),
     )
     const hookNote = hookLogs.length > 0 ? ` · ${hookLogs.join(" · ")}` : ""
-    pushMessage("dealer", formatLog(`Used **${used.name}**${log ? ` · ${log}` : ` (${used.description})`}${hookNote}`))
+    pushMessage("dealer", formatLog(t(
+      "Used **{{name}}**{{log}}{{hookNote}}",
+      { name: t(used.name), log: log ? ` · ${log}` : ` (${t(used.description)})`, hookNote: hookNote },
+    )))
     return { ok: true, log }
   },
 
@@ -3903,7 +4054,10 @@ export const balatroStore = {
         draft.money += item.sellValue
       }),
     )
-    pushMessage("dealer", formatLog(`Sold **${item.name}** (+$${item.sellValue}) · Money: **$${state.money}**`))
+    pushMessage("dealer", formatLog(t(
+      "Sold **{{name}}** (+${{sellValue}}) · Money: **${{money}}**",
+      { name: t(item.name), sellValue: item.sellValue, money: state.money },
+    )))
     if (state.phase === "shop") {
       setState(produce((draft) => refreshLastMessageAtEnd(draft, "shop", formatShopMessage(draft))))
     }

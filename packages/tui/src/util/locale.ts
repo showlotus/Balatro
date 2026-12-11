@@ -61,6 +61,50 @@ export function truncateWidth(str: string, width: number): string {
   return takeWidth(str, width - 1) + "…"
 }
 
+export function takeWidthEnd(str: string, width: number): string {
+  if (width <= 0) return ""
+  if (stringWidth(str) <= width) return str
+
+  const segments = graphemes(str)
+  const result: string[] = []
+  let used = 0
+  for (let i = segments.length - 1; i >= 0; i--) {
+    const next = stringWidth(segments[i]!)
+    if (used + next > width) break
+    result.unshift(segments[i]!)
+    used += next
+  }
+  return result.join("")
+}
+
+export function truncateLeftWidth(str: string, width: number): string {
+  if (width <= 0) return ""
+  if (stringWidth(str) <= width) return str
+  if (width === 1) return "…"
+  return "…" + takeWidthEnd(str, width - 1)
+}
+
+export function truncateMiddleWidth(str: string, width: number): string {
+  if (width <= 0) return ""
+  if (stringWidth(str) <= width) return str
+  if (width === 1) return "…"
+
+  const ellipsis = "…"
+  const keepStart = Math.ceil((width - ellipsis.length) / 2)
+  const keepEnd = Math.floor((width - ellipsis.length) / 2)
+  if (keepEnd <= 0) return takeWidth(str, keepStart) + ellipsis
+
+  return takeWidth(str, keepStart) + ellipsis + takeWidthEnd(str, keepEnd)
+}
+
+export function padEndWidth(str: string, width: number): string {
+  return str + " ".repeat(Math.max(0, width - stringWidth(str)))
+}
+
+export function padStartWidth(str: string, width: number): string {
+  return " ".repeat(Math.max(0, width - stringWidth(str))) + str
+}
+
 export function truncateLeft(str: string, len: number): string {
   if (str.length <= len) return str
   return "…" + str.slice(-(len - 1))

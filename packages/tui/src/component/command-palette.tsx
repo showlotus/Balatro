@@ -1,4 +1,5 @@
 import { createMemo } from "solid-js"
+import { t } from "../i18n"
 import { DialogSelect, type DialogSelectRef } from "../ui/dialog-select"
 import { type DialogContext } from "../ui/dialog"
 import { COMMAND_PALETTE_COMMAND, Keymap, type KeymapCommand } from "../context/keymap"
@@ -59,7 +60,7 @@ export function CommandPaletteDialog() {
         .map((option) => ({
           ...option,
           value: `suggested:${option.value}`,
-          category: "Suggested",
+          category: t("Suggested"),
         })),
       ...options(),
     ]
@@ -68,9 +69,9 @@ export function CommandPaletteDialog() {
   return (
     <DialogSelect
       ref={(value) => (ref = value)}
-      title="Commands"
+      title={t("Commands")}
       searchInTitle
-      titlePlaceholder="Search commands"
+      titlePlaceholder={t("Search commands")}
       options={list()}
       flat={true}
       filterThreshold={0.7}

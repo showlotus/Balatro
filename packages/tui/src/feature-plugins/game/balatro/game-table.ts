@@ -12,15 +12,19 @@ import type { ComponentTheme } from "../../../theme/component"
 import { type GameColors, colorizeText, solidText } from "./colors"
 
 const PADDING = 1
-const FLEXIBLE = ["Effects", "Effect", "Source"]
+const FLEXIBLE = ["Effects", "Effect", "Source", "效果", "来源"]
 const FIXED_WIDTHS: Record<string, number> = {
   "#": 4,
   Step: 4,
+  步骤: 4,
   Card: 4,
+  卡牌: 4,
   Chips: 6,
+  筹码: 6,
   Mult: 5,
+  倍率: 5,
 }
-const ROLES: Record<string, keyof GameColors> = { Chips: "chips", Mult: "mult" }
+const ROLES: Record<string, keyof GameColors> = { Chips: "chips", Mult: "mult", 筹码: "chips", 倍率: "mult" }
 const BLANK = "—"
 const JOINTS: BorderCharacters = {
   topLeft: "┌",
@@ -52,7 +56,7 @@ export function renderGameTable(block: MarkdownBlock, ctx: RenderContext, theme:
   const table = new BoxRenderable(ctx, { flexDirection: "column", width: "100%", flexShrink: 0 })
   rows.forEach((cells, r) => {
     const body = r > 0
-    const indexed = header[0] === "#" || header[0] === "Step"
+    const indexed = header[0] === "#" || header[0] === "Step" || header[0] === "步骤"
     const marker = body && header[0] === "#" ? cells[0] : undefined
     const current = marker === "▶"
     const selected = marker === "●"

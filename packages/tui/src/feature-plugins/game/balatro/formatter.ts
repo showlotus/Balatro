@@ -1,3 +1,4 @@
+import { t } from "../../../i18n"
 import { RANK_ORDER, SUIT_ORDER, SUIT_SYMBOL } from "./data"
 import { handLimit } from "./store"
 import type { BalatroState, CardEffectTag, PlayingCard, ShopItem, Suit } from "./types"
@@ -54,7 +55,43 @@ const EFFECT_SYMBOL: Record<CardEffectTag["type"], string> = {
 
 /** Renders one effect tag as a compact, symbol-prefixed cell fragment. */
 export function formatEffectTag(tag: CardEffectTag): string {
-  return `${EFFECT_SYMBOL[tag.type]} ${tag.short}`
+  return `${EFFECT_SYMBOL[tag.type]} ${t(tag.short)}`
+}
+
+const ENHANCEMENT_NAME: Record<string, string> = {
+  Bonus: "Bonus Card",
+  Mult: "Mult Card",
+  Wild: "Wild Card",
+  Glass: "Glass Card",
+  Steel: "Steel Card",
+  Stone: "Stone Card",
+  Gold: "Gold Card",
+  Lucky: "Lucky Card",
+}
+
+export function itemName(item: { name: string; playingCard?: PlayingCard }): string {
+  const card = item.playingCard
+  if (!card || !item.name.includes(" [")) return t(item.name)
+  const [label, tags] = item.name.split(" [")
+  const names = tags!
+    .slice(0, -1)
+    .split(" · ")
+    .map((tag) => (tag === card.enhancement ? t(ENHANCEMENT_NAME[tag] ?? tag) : t(tag)))
+  return `${label} [${names.join(" · ")}]`
+}
+
+export function itemDescription(item: { description: string; playingCard?: PlayingCard }): string {
+  const chips = /^\+(\d+) Chips$/.exec(item.description)
+  if (chips) return t("+{{value}} Chips", { value: chips[1]! })
+  const whole = t(item.description)
+  if (whole !== item.description) return whole
+  return item.description
+    .split(" · ")
+    .map((part) => {
+      const tag = /^([◆✦◉▽]) (.+)$/.exec(part)
+      return tag ? `${tag[1]} ${t(tag[2]!)}` : t(part)
+    })
+    .join(" · ")
 }
 
 export function formatHandMessage(
@@ -66,10 +103,16 @@ export function formatHandMessage(
   const sortLabel = state.sortMode === "rank" ? "Rank" : "Suit"
   const lines: string[] = []
   lines.push(
-    `**${blind?.name ?? "Blind"}** · Ante ${state.ante}/${state.maxAnte} · Target: ${formatNumber(state.targetScore)} · Sort: ${sortLabel} (\`Shift+Tab\` to switch)`,
+    t("**{{blind}}** · Ante {{ante}}/{{max}} · Target: {{target}} · Sort: {{sort}} (`Shift+Tab` to switch)", {
+      blind: t(blind?.name ?? "Blind"),
+      ante: state.ante,
+      max: state.maxAnte,
+      target: formatNumber(state.targetScore),
+      sort: t(sortLabel),
+    }),
   )
   lines.push("")
-  lines.push("| # | Card | Chips | Effects |")
+  lines.push(t("| # | Card | Chips | Effects |"))
   lines.push("| :-: | :-: | :-: | :-- |")
   hand.forEach((card, i) => {
     const effects = card.effects.length > 0 ? card.effects.map(formatEffectTag).join(" · ") : "—"
@@ -84,7 +127,20 @@ export function formatHandMessage(
   })
   lines.push("")
   lines.push(
-    `Hand: ${hand.length}/${handLimit()} · Hands: ${state.handsLeft}/${state.maxHands} · Discards: ${state.discardsLeft}/${state.maxDiscards} · **Score: ${formatNumber(state.score)}**/${formatNumber(state.targetScore)} · Money: **$${state.money}**`,
+    t(
+      "Hand: {{hand}}/{{limit}} · Hands: {{handsLeft}}/{{maxHands}} · Discards: {{discardsLeft}}/{{maxDiscards}} · **Score: {{score}}**/{{target}} · Money: **${{money}}**",
+      {
+        hand: hand.length,
+        limit: handLimit(),
+        handsLeft: state.handsLeft,
+        maxHands: state.maxHands,
+        discardsLeft: state.discardsLeft,
+        maxDiscards: state.maxDiscards,
+        score: formatNumber(state.score),
+        target: formatNumber(state.targetScore),
+        money: state.money,
+      },
+    ),
   )
   return lines.join("\n")
 }
@@ -135,21 +191,21 @@ export function formatDeckMessage(state: BalatroState, only?: Suit): string {
       .sort((a, b) => RANK_ORDER[b.rank] - RANK_ORDER[a.rank])
     if (cards.length === 0) continue
     if (lines.length > 0) lines.push("")
-    lines.push(`**${SUIT_SYMBOL[suit]} ${SUIT_NAME[suit]}** · ${cards.length}`)
+    lines.push(`**${SUIT_SYMBOL[suit]} ${t(SUIT_NAME[suit])}** · ${cards.length}`)
     lines.push("")
-    lines.push("| # | Card | Pile | Chips | Effects |")
+    lines.push(t("| # | Card | Pile | Chips | Effects |"))
     lines.push("| :-: | :-: | :-: | :-: | :-- |")
     for (const card of cards) {
       index += 1
       const effects = card.effects.length > 0 ? card.effects.map(formatEffectTag).join(" · ") : "—"
-      lines.push(`| ${index} | ${formatCard(card)} | ${piles.get(card.id)} | +${card.chips} | ${effects} |`)
+      lines.push(`| ${index} | ${formatCard(card)} | ${t(String(piles.get(card.id)))} | +${card.chips} | ${effects} |`)
     }
   }
-  if (lines.length === 0) return "The deck is empty."
+  if (lines.length === 0) return t("The deck is empty.")
   const hand = state.hand.length
   const draw = state.deckRemaining.length
   lines.push("")
-  lines.push(`Hand ${hand} · Draw ${draw} · Played ${state.fullDeck.length - hand - draw}`)
+  lines.push(t("Hand {{hand}} · Draw {{draw}} · Played {{played}}", { hand, draw, played: state.fullDeck.length - hand - draw }))
   return lines.join("\n")
 }
 
@@ -175,9 +231,9 @@ export function formatPlayResult(input: {
 }): string {
   const cardsStr = input.played.map(formatCard).join(" ")
   const lines = [
-    `**Played ${input.handName}**: ${cardsStr}`,
+    t("**Played {{hand}}**: {{cards}}", { hand: t(input.handName), cards: cardsStr }),
     "",
-    "| Step | Chips | Mult | Source |",
+    t("| Step | Chips | Mult | Source |"),
     "| :-: | :-: | :-: | :-- |",
   ]
   const steps = input.steps ?? []
@@ -188,21 +244,27 @@ export function formatPlayResult(input: {
     })
   } else {
     lines.push(
-      `| 1 | ${input.baseChips} | ${input.baseMult} | Base (${input.handName}) |`,
-      `| 2 | +${input.totalChips - input.baseChips} | — | Scored Cards |`,
+      `| 1 | ${input.baseChips} | ${input.baseMult} | ${t("Base ({{hand}})", { hand: t(input.handName) })} |`,
+      `| 2 | +${input.totalChips - input.baseChips} | — | ${t("Scored Cards")} |`,
     )
-    if (input.jokerMult > 0) lines.push(`| 3 | — | +${input.jokerMult} | Jokers |`)
+    if (input.jokerMult > 0) lines.push(`| 3 | — | +${input.jokerMult} | ${t("Jokers")} |`)
   }
   lines.push(
     "",
-    `**Chips ${formatNumber(input.totalChips)} × Mult ${formatNumber(input.totalMult)} = +${formatNumber(input.gained)}** → **Score: ${formatNumber(input.score)}**/${formatNumber(input.target)}`,
+    t("**Chips {{chips}} × Mult {{mult}} = +{{score}}** → **Score: {{total}}**/{{target}}", {
+      chips: formatNumber(input.totalChips),
+      mult: formatNumber(input.totalMult),
+      score: formatNumber(input.gained),
+      total: formatNumber(input.score),
+      target: formatNumber(input.target),
+    }),
   )
   return lines.join("\n")
 }
 
 export function formatDiscardResult(discarded: PlayingCard[], discardsLeft: number): string {
   const cardsStr = discarded.map(formatCard).join(" ")
-  return `**Discarded**: ${cardsStr} · Discards left: **${discardsLeft}**`
+  return t("**Discarded**: {{cards}} · Discards left: **{{left}}**", { cards: cardsStr, left: discardsLeft })
 }
 
 export function effectivePrice(item: ShopItem, state: BalatroState): number {
@@ -221,12 +283,12 @@ export function effectivePrice(item: ShopItem, state: BalatroState): number {
 }
 
 export function shopUnavailableReason(item: ShopItem, state: BalatroState): string | undefined {
-  if (item.sold) return "Sold"
+  if (item.sold) return t("Sold")
   const price = effectivePrice(item, state)
-  if (state.money < price) return `Need $${price}`
-  if (item.kind === "joker" && state.jokers.length >= state.jokerSlots) return "Joker slots full"
+  if (state.money < price) return t("Need ${{price}}", { price })
+  if (item.kind === "joker" && state.jokers.length >= state.jokerSlots) return t("Joker slots full")
   if ((item.kind === "tarot" || item.kind === "planet") && state.consumables.length >= state.consumableSlots) {
-    return "Consumable slots full"
+    return t("Consumable slots full")
   }
   return undefined
 }
@@ -236,18 +298,18 @@ export function formatShopMessage(
   selection?: { cursor: number; selectedIds: ReadonlySet<string> },
 ): string {
   const items = state.shopItems.filter((item) => !item.sold)
-  const commands = "Shop: `/buy` · `/reroll` · `/next round` │ Manage: `/jokers` · `/consumables`"
-  const lines = [`Money: **$${state.money}** · Reroll: **$${state.rerollCost}**`, ""]
+  const commands = t("Shop: `/buy` · `/reroll` · `/next round` │ Manage: `/jokers` · `/consumables`")
+  const lines = [t("Money: **${{money}}** · Reroll: **${{cost}}**", { money: state.money, cost: state.rerollCost }), ""]
   if (items.length === 0) {
-    lines.push("Shop is empty", "", commands)
+    lines.push(t("Shop is empty"), "", commands)
     return lines.join("\n")
   }
-  lines.push("| # | Item | Type | Price | Effect |", "| :-: | :-- | :-: | :-: | :-- |")
+  lines.push(t("| # | Item | Type | Price | Effect |"), "| :-: | :-- | :-: | :-: | :-- |")
   items.forEach((item, i) => {
     const type =
-      item.section === "card" ? "Card" : item.section === "voucher" ? "Voucher" : "Booster"
+      item.section === "card" ? t("Card") : item.section === "voucher" ? t("Voucher") : t("Booster")
     const reason = shopUnavailableReason(item, state)
-    const effect = reason ? `${item.description} · Unavailable: ${reason}` : item.description
+    const effect = reason ? `${itemDescription(item)} · ${t("Unavailable: {{reason}}", { reason })}` : itemDescription(item)
     const marker = selection
       ? i === selection.cursor
         ? "▶"
@@ -255,7 +317,7 @@ export function formatShopMessage(
           ? "●"
           : `${i + 1}`
       : `${i + 1}`
-    lines.push(`| ${marker} | ${item.name} | ${type} | $${effectivePrice(item, state)} | ${effect} |`)
+    lines.push(`| ${marker} | ${itemName(item)} | ${type} | $${effectivePrice(item, state)} | ${effect} |`)
   })
   lines.push("", commands)
   return lines.join("\n")
@@ -275,18 +337,18 @@ export function formatBlindDefeated(
   money: number,
 ): { title: string; body: string } {
   const rows = [
-    "| Item | Amount |",
+    t("| Item | Amount |"),
     "| :-- | :-: |",
-    `| Blind Reward | +$${summary.blindReward} |`,
-    `| Remaining Hands | +$${summary.handsBonus} |`,
+    `| ${t("Blind Reward")} | +$${summary.blindReward} |`,
+    `| ${t("Remaining Hands")} | +$${summary.handsBonus} |`,
   ]
-  if (summary.discardsBonus > 0) rows.push(`| Remaining Discards | +$${summary.discardsBonus} |`)
-  rows.push(`| Interest | +$${summary.interest} |`)
-  for (const log of summary.tagLogs ?? []) rows.push(`| ${log.name} | +$${log.amount} |`)
+  if (summary.discardsBonus > 0) rows.push(`| ${t("Remaining Discards")} | +$${summary.discardsBonus} |`)
+  rows.push(`| ${t("Interest")} | +$${summary.interest} |`)
+  for (const log of summary.tagLogs ?? []) rows.push(`| ${t(log.name)} | +$${log.amount} |`)
   // Joker hook results appear as plain rows under the money breakdown.
   for (const log of summary.hookLogs ?? []) rows.push(`| ${log} | — |`)
-  rows.push(`| Total Earned | +$${summary.total} |`, `| Money | $${money} |`)
-  return { title: `Blind Defeated · ${blindName}`, body: rows.join("\n") }
+  rows.push(`| ${t("Total Earned")} | +$${summary.total} |`, `| ${t("Money")} | $${money} |`)
+  return { title: t("Blind Defeated · {{blind}}", { blind: t(blindName) }), body: rows.join("\n") }
 }
 
 export function formatRunEnd(
@@ -295,24 +357,24 @@ export function formatRunEnd(
 ): { title: string; body: string } {
   if (victory) {
     return {
-      title: `YOU WIN! Ante ${state.maxAnte} Cleared`,
+      title: t("YOU WIN! Ante {{ante}} Cleared", { ante: state.maxAnte }),
       body: [
-        `- Deck: **${state.deckId}** · Stake: **${state.stakeId}**`,
-        `- Final Score: **${formatNumber(state.score)}**/${formatNumber(state.targetScore)}`,
-        `- Money: **$${state.money}**`,
+        t("- Deck: **{{deck}}** · Stake: **{{stake}}**", { deck: state.deckId, stake: state.stakeId }),
+        t("- Final Score: **{{score}}**/{{target}}", { score: formatNumber(state.score), target: formatNumber(state.targetScore) }),
+        t("- Money: **${{money}}**", { money: state.money }),
         "",
-        "Run `/endless` to continue in Endless Mode · `/balatro` to start a new run.",
+        t("Run `/endless` to continue in Endless Mode · `/balatro` to start a new run."),
       ].join("\n"),
     }
   }
   return {
-    title: "GAME OVER",
+    title: t("GAME OVER"),
     body: [
-      `- Ante Reached: **${state.ante}/${state.maxAnte}** (Round ${state.round})`,
-      `- Final Score: **${formatNumber(state.score)}**/${formatNumber(state.targetScore)}`,
-      `- Money: **$${state.money}**`,
+      t("- Ante Reached: **{{ante}}/{{max}}** (Round {{round}})", { ante: state.ante, max: state.maxAnte, round: state.round }),
+      t("- Final Score: **{{score}}**/{{target}}", { score: formatNumber(state.score), target: formatNumber(state.targetScore) }),
+      t("- Money: **${{money}}**", { money: state.money }),
       "",
-      "Run `/balatro` to start a new run.",
+      t("Run `/balatro` to start a new run."),
     ].join("\n"),
   }
 }

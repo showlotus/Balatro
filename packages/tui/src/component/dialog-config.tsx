@@ -2,6 +2,7 @@ import { createMemo, createSignal } from "solid-js"
 import { useConfig, useNewDesigns } from "../config"
 import { currentCommandScopeConfig } from "../context/command-scope"
 import { useThemes } from "../context/theme"
+import { t } from "../i18n"
 import { useDialog, type DialogContext } from "../ui/dialog"
 import { DialogSelect, DialogSelectChoice } from "../ui/dialog-select"
 import { useToast } from "../ui/toast"
@@ -26,6 +27,16 @@ type Setting = {
 }
 
 export const settings: Setting[] = [
+  {
+    title: "Language",
+    category: "Appearance",
+    path: ["language"],
+    description: "Language used across the interface",
+    default: "en",
+    values: ["en", "zh-CN"],
+    labels: ["English", "Chinese"],
+    keywords: ["locale", "language", "chinese", "english", "中文", "语言"],
+  },
   {
     title: "Theme",
     category: "Appearance",
@@ -420,20 +431,21 @@ export function DialogConfig(props: { current?: string }) {
     const current = value(setting)
     if (setting.format) return setting.format(current)
     const index = setting.values?.indexOf(current)
-    return index === undefined || index < 0 ? String(current) : (setting.labels?.[index] ?? String(current))
+    if (index === undefined || index < 0) return t(String(current))
+    return t(setting.labels?.[index] ?? String(current))
   }
   const options = createMemo(() =>
     visibleSettings().map((setting, index) => ({
-      title: setting.title,
-      category: setting.category,
-      searchText: setting.keywords?.join(" "),
+      title: t(setting.title),
+      category: t(setting.category),
+      searchText: [...new Set(setting.keywords?.flatMap((keyword) => [keyword, t(keyword)]))].join(" "),
       footer: newDesigns() ? (
         <DialogSelectChoice value={display(setting)} active={selected() === index} open={setting.open !== undefined} />
       ) : (
         display(setting)
       ),
       footerOverhang: newDesigns() ? 2 : undefined,
-      detail: newDesigns() ? setting.description : undefined,
+      detail: newDesigns() ? t(setting.description) : undefined,
       value: index,
     })),
   )
@@ -462,9 +474,9 @@ export function DialogConfig(props: { current?: string }) {
 
   return (
     <DialogSelect
-      title="Settings"
+      title={t("Settings")}
       searchInTitle
-      titlePlaceholder="Search settings"
+      titlePlaceholder={t("Search settings")}
       options={options()}
       // Under new designs the opening setting is focused without the current-item marker; changing a value keeps the
       // selection where it is.
@@ -478,18 +490,18 @@ export function DialogConfig(props: { current?: string }) {
         if (newDesigns() && open) return open(dialog)
         void change(1, option.value)
       }}
-      footerHints={newDesigns() ? [] : [{ title: "change", label: "←/→" }]}
+      footerHints={newDesigns() ? [] : [{ title: t("change"), label: "←/→" }]}
       bindings={[
         {
           bind: "left",
-          title: "Previous value",
-          group: "Settings",
+          title: t("Previous value"),
+          group: t("Settings"),
           run: () => void change(-1),
         },
         {
           bind: "right",
-          title: "Next value",
-          group: "Settings",
+          title: t("Next value"),
+          group: t("Settings"),
           run: () => void change(1),
         },
       ]}

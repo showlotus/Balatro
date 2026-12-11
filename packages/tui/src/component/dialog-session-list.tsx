@@ -2,6 +2,7 @@ import { createMemo, createResource, createSignal, onMount, type JSX } from "sol
 import { createStore } from "solid-js/store"
 import type { SessionInfo } from "@opencode/client"
 import { TextAttributes, type RGBA } from "@opentui/core"
+import { t } from "../i18n"
 import { DIALOG_LIST_INSET, useDialog } from "../ui/dialog"
 import { DialogSelect } from "../ui/dialog-select"
 import { useRoute } from "../context/route"
@@ -113,16 +114,16 @@ export function DialogSessionList() {
   const searchState = createMemo(() => {
     const query = filter().trim()
     if (query !== search().trim() || searchResults.loading)
-      return { message: query ? `Searching ${noun().plural}…` : `Loading ${noun().plural}…`, error: false }
+      return { message: t(query ? "Searching {{noun}}…" : "Loading {{noun}}…", { noun: t(noun().plural) }), error: false }
     const result = searchResults()
     if (result?.query === query && result.error)
       return {
         message: query
-          ? `Could not search ${noun().plural}. Change the search to try again.`
-          : `Could not load ${noun().plural}.`,
+          ? t("Could not search {{noun}}. Change the search to try again.", { noun: t(noun().plural) })
+          : t("Could not load {{noun}}.", { noun: t(noun().plural) }),
         error: true,
       }
-    return { message: query ? `No ${noun().plural} found` : `No ${noun().plural} available`, error: false }
+    return { message: t(query ? "No {{noun}} found" : "No {{noun}} available", { noun: t(noun().plural) }), error: false }
   })
 
   const quickSwitchHint = createMemo(() => {
@@ -134,7 +135,7 @@ export function DialogSessionList() {
   })
   const quickSwitchFooterHints = createMemo(() => {
     const hint = quickSwitchHint()
-    return hint && local.session.slots().length > 0 ? [{ title: "switch", label: hint }] : []
+    return hint && local.session.slots().length > 0 ? [{ title: t("switch"), label: hint }] : []
   })
   const options = createMemo(() => {
     const today = new Date().toDateString()
@@ -152,7 +153,7 @@ export function DialogSessionList() {
       const deleting = toDelete() === session.id
       const attention = sessionTabs.status(session.id).attention
       return {
-        title: deleting ? `Press ${shortcuts.get("session.delete")} again to confirm` : scopedSessionTitle(session),
+        title: deleting ? t("Press {{key}} again to confirm", { key: String(shortcuts.get("session.delete")) }) : scopedSessionTitle(session),
         value: session.id,
         category,
         bg: deleting ? theme.background.action.destructive.focused : undefined,
@@ -172,19 +173,19 @@ export function DialogSessionList() {
       .filter((session) => !session.parentID && !pinnedSet.has(session.id))
       .map((session) => {
         const date = new Date(session.time.updated).toDateString()
-        return option(session, date === today ? "Today" : date)
+        return option(session, date === today ? t("Today") : date)
       })
 
-    return [...pinned.map((sessionID) => option(sessionMap.get(sessionID)!, "Pinned")), ...remaining]
+    return [...pinned.map((sessionID) => option(sessionMap.get(sessionID)!, t("Pinned"))), ...remaining]
   })
 
   onMount(() => dialog.setSize("large"))
 
   return (
     <DialogSelect
-      title={Locale.titlecase(noun().plural)}
+      title={t(Locale.titlecase(noun().plural))}
       searchInTitle
-      titlePlaceholder={`Search ${noun().plural}`}
+      titlePlaceholder={t("Search {{noun}}", { noun: t(noun().plural) })}
       options={options()}
       onLoadMore={loadMore}
       skipFilter={true}
@@ -220,13 +221,13 @@ export function DialogSessionList() {
       actions={[
         {
           command: "session.pin.toggle",
-          title: "pin/unpin",
+          title: t("pin/unpin"),
           hidden: sessionTabs.enabled(),
           onTrigger: (option) => local.session.togglePin(option.value),
         },
         {
           command: "session.delete",
-          title: "delete",
+          title: t("delete"),
           onTrigger: (option: { value: string }) => {
             if (toDelete() !== option.value) {
               setToDelete(option.value)
@@ -244,7 +245,7 @@ export function DialogSessionList() {
               .catch((error) => {
                 setToDelete(undefined)
                 toast.show({
-                  message: `Failed to delete ${noun().singular}: ${errorMessage(error)}`,
+                  message: t("Failed to delete {{noun}}: {{error}}", { noun: t(noun().singular), error: errorMessage(error) }),
                   variant: "error",
                   duration: 5000,
                 })
@@ -253,7 +254,7 @@ export function DialogSessionList() {
         },
         {
           command: "session.rename",
-          title: "rename",
+          title: t("rename"),
           onTrigger: (option: { value: string }) => {
             // The row title may be the delete confirmation prompt, so prefill from the session itself.
             const session = sessions().find((session) => session.id === option.value)

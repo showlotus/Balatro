@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js"
 import type { KeymapCommand } from "@opencode/plugin/tui/context"
 import { withTimestampedFallback } from "@opencode/util/session-title-fallback"
+import { t } from "../i18n"
 
 export interface CommandOverride {
   title?: string
@@ -73,14 +74,25 @@ interface SessionTitleInfo {
 export function scopedSessionTitle(info: SessionTitleInfo): string {
   const noun = currentSessionNoun()
   if (info.title !== undefined || noun === SESSION_NOUN) return withTimestampedFallback(info)
-  return `${info.parentID ? "Child" : "New"} ${noun.singular} - ${new Date(info.time.created).toISOString()}`
+  return t("{{kind}} {{noun}} - {{time}}", {
+    kind: t(info.parentID ? "Child" : "New"),
+    noun: t(noun.singular),
+    time: new Date(info.time.created).toISOString(),
+  })
 }
 
 export function filterScopedCommands(commands: readonly KeymapCommand[]): readonly KeymapCommand[] {
   const config = currentCommandScopeConfig()
-  if (!config) return commands
-  return commands.filter(config.filter).map((command) => {
-    const patch = command.id === undefined ? undefined : config.overrides?.[command.id]
-    return patch ? { ...command, ...patch } : command
+  const scoped = config ? commands.filter(config.filter) : commands
+  return scoped.map((command) => {
+    const patch = command.id === undefined ? undefined : config?.overrides?.[command.id]
+    const next = patch ? { ...command, ...patch } : command
+    if (next.title === undefined && next.description === undefined && next.group === undefined) return next
+    return {
+      ...next,
+      title: next.title === undefined ? undefined : t(next.title),
+      description: next.description === undefined ? undefined : t(next.description),
+      group: next.group === undefined ? undefined : t(next.group),
+    }
   })
 }

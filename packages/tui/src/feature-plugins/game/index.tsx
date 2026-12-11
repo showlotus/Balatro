@@ -1,10 +1,11 @@
 import { Plugin } from "@opencode/plugin/tui"
-import { createEffect, on, onCleanup, onMount, Show } from "solid-js"
+import { createEffect, on, onCleanup, onMount, Show, untrack } from "solid-js"
 import { registerCommandScope, type CommandOverride } from "../../context/command-scope"
 import { Keymap, MODE } from "../../context/keymap"
 import { useClient } from "../../context/client"
 import { useData } from "../../context/data"
 import { useLocal } from "../../context/local"
+import { t } from "../../i18n"
 import { useToast } from "../../ui/toast"
 import { canRunCommand } from "./balatro/commands"
 import { BalatroDeckPanel } from "./balatro/deck-panel"
@@ -97,6 +98,7 @@ const BALATRO_DISABLED_COMMANDS = new Set([
   "app.console",
 ])
 const BALATRO_ALLOWED_SETTINGS = new Set([
+  "language",
   "theme.name",
   "theme.mode",
   "animations",
@@ -176,7 +178,7 @@ function BalatroSessionState(props: { context: Plugin.Context; sessionID: string
   createEffect(() => {
     if (!balatroStore.state.hasSave) return
     const deck = DECKS.find((entry) => entry.id === balatroStore.state.deckId)?.name ?? balatroStore.state.deckId
-    const title = `Balatro · ${deck} · Ante ${balatroStore.state.ante}`
+    const title = untrack(() => t("Balatro · {{deck}} · Ante {{ante}}", { deck: t(deck), ante: balatroStore.state.ante }))
     void props.context.client.session.update({ sessionID: props.sessionID, title }).catch(() => {})
   })
 
@@ -259,7 +261,7 @@ export default Plugin.define({
             refreshing: "Refreshing games…",
             empty: "No recent games",
             searching: "Searching games…",
-            noMatches: (shortcut) => `No matches · search all games with ${shortcut}`,
+            noMatches: () => "No matches · search all games with {{shortcut}}",
           },
         })
         onCleanup(unregisterScope)
@@ -401,7 +403,7 @@ export default Plugin.define({
               async run(input) {
                 const indices = parseIndices(input, balatroStore.state.hand.length)
                 if (indices === undefined) {
-                  toast.show({ message: "Open the card selector with /play", variant: "warning" })
+                  toast.show({ message: t("Open the card selector with /play"), variant: "warning" })
                   return
                 }
                 if (indices.length === 0) {
@@ -410,7 +412,7 @@ export default Plugin.define({
                 }
                 const res = await balatroStore.playIndices(indices)
                 if (!res.ok && res.error) {
-                  toast.show({ message: res.error, variant: "warning" })
+                  toast.show({ message: t(res.error), variant: "warning" })
                 }
               },
             },
@@ -428,7 +430,7 @@ export default Plugin.define({
                   balatroStore.state.shopItems.filter((item) => !item.sold).length,
                 )
                 if (indices === undefined) {
-                  toast.show({ message: "Open the item selector with /buy", variant: "warning" })
+                  toast.show({ message: t("Open the item selector with /buy"), variant: "warning" })
                   return
                 }
                 if (indices.length === 0) {
@@ -437,7 +439,7 @@ export default Plugin.define({
                 }
                 const res = balatroStore.buyIndices(indices)
                 if (!res.ok) {
-                  toast.show({ message: res.reason ?? "Cannot buy", variant: "warning" })
+                  toast.show({ message: t(res.reason ?? "Cannot buy"), variant: "warning" })
                 } else if (res.openedPack) {
                   dialogs.openPack()
                 }
@@ -454,7 +456,7 @@ export default Plugin.define({
               run() {
                 const res = balatroStore.rerollShop()
                 if (!res.ok) {
-                  toast.show({ message: res.reason ?? "Cannot reroll", variant: "warning" })
+                  toast.show({ message: t(res.reason ?? "Cannot reroll"), variant: "warning" })
                 }
               },
             },
@@ -499,7 +501,7 @@ export default Plugin.define({
               async run(input) {
                 const indices = parseIndices(input, balatroStore.state.hand.length)
                 if (indices === undefined) {
-                  toast.show({ message: "Open the card selector with /discard", variant: "warning" })
+                  toast.show({ message: t("Open the card selector with /discard"), variant: "warning" })
                   return
                 }
                 if (indices.length === 0) {
@@ -508,7 +510,7 @@ export default Plugin.define({
                 }
                 const res = await balatroStore.discardIndices(indices)
                 if (!res.ok && res.error) {
-                  toast.show({ message: res.error, variant: "warning" })
+                  toast.show({ message: t(res.error), variant: "warning" })
                 }
               },
             },
@@ -547,7 +549,7 @@ export default Plugin.define({
               run() {
                 const res = balatroStore.endlessMode()
                 if (!res.ok) {
-                  toast.show({ message: res.reason ?? "Cannot continue", variant: "warning" })
+                  toast.show({ message: t(res.reason ?? "Cannot continue"), variant: "warning" })
                   return
                 }
                 dialogs.openBlinds()

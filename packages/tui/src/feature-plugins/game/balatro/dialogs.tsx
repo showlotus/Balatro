@@ -6,9 +6,12 @@ import { Keymap } from "../../../context/keymap"
 import { useTheme } from "../../../context/theme"
 import { DialogHeader, DialogLayout, useDialog } from "../../../ui/dialog"
 import { DialogSelect, type DialogSelectOption } from "../../../ui/dialog-select"
+import { t } from "../../../i18n"
+import { graphemes } from "../../../util/locale"
+import { stringWidth } from "../../../util/string-width"
 import { DECKS, STAKES } from "./data"
 import { moneyColor } from "./colors"
-import { formatEffectTag, formatNumber } from "./formatter"
+import { formatEffectTag, formatNumber, itemDescription, itemName } from "./formatter"
 import { balatroStore, cardLabel, jokerStatus } from "./store"
 
 function wrapLine(text: string, maxWidth: number): string[] {
@@ -16,30 +19,44 @@ function wrapLine(text: string, maxWidth: number): string[] {
   const words = text.trim().split(/\s+/)
   const lines: string[] = []
   let current = ""
+  const split = (word: string) => {
+    const chunks: string[] = []
+    let chunk = ""
+    let used = 0
+    for (const grapheme of graphemes(word)) {
+      const next = stringWidth(grapheme)
+      if (chunk && used + next > width) {
+        chunks.push(chunk)
+        chunk = ""
+        used = 0
+      }
+      chunk += grapheme
+      used += next
+    }
+    if (chunk) chunks.push(chunk)
+    return chunks
+  }
   for (const word of words) {
     if (!word) continue
+    const size = stringWidth(word)
     if (!current) {
-      if (word.length <= width) {
+      if (size <= width) {
         current = word
       } else {
-        for (let i = 0; i < word.length; i += width) {
-          lines.push(word.slice(i, i + width))
-        }
+        lines.push(...split(word))
       }
       continue
     }
-    if (current.length + 1 + word.length <= width) {
+    if (stringWidth(current) + 1 + size <= width) {
       current = `${current} ${word}`
     } else {
       lines.push(current)
-      if (word.length <= width) {
+      if (size <= width) {
         current = word
       } else {
-        for (let i = 0; i < word.length; i += width) {
-          const chunk = word.slice(i, i + width)
-          if (i + width < word.length) lines.push(chunk)
-          else current = chunk
-        }
+        const chunks = split(word)
+        lines.push(...chunks.slice(0, -1))
+        current = chunks.at(-1) ?? ""
       }
     }
   }
@@ -109,28 +126,28 @@ export function createBalatroDialogs(context: Plugin.Context) {
     Keymap.createLayer(() => ({
       mode: "modal",
       commands: [
-        { bind: "escape", title: "Close help", group: "Dialog", run: () => dialog.clear() },
-        { bind: "return", title: "Close help", group: "Dialog", run: () => dialog.clear() },
+        { bind: "escape", title: t("Close help"), group: "Dialog", run: () => dialog.clear() },
+        { bind: "return", title: t("Close help"), group: "Dialog", run: () => dialog.clear() },
       ],
     }))
 
     const help = [
-      "Build poker hands to beat each Blind's Target before your Hands run out.",
+      t("Build poker hands to beat each Blind's Target before your Hands run out."),
       "",
-      "Blinds    Select the current Blind to start, or Skip it for a Tag.",
-      "          Boss Blinds cannot be skipped.",
-      "Score     Chips × Mult. Clear the Target to earn cash and open the Shop.",
-      "Cards     /play and /discard take 1-5 cards; run them alone for a panel.",
-      "          Shift+Tab switches hand sorting.",
-      "Shop      /buy, /reroll and /next. Open booster packs from the Shop table.",
-      "Jokers    /jokers to reorder or sell.",
-      "Items     /consumables to use or sell.",
-      "Blinds    /blinds reopens the blind select dialog.",
+      t("Blinds    Select the current Blind to start, or Skip it for a Tag."),
+      t("          Boss Blinds cannot be skipped."),
+      t("Score     Chips × Mult. Clear the Target to earn cash and open the Shop."),
+      t("Cards     /play and /discard take 1-5 cards; run them alone for a panel."),
+      t("          Shift+Tab switches hand sorting."),
+      t("Shop      /buy, /reroll and /next. Open booster packs from the Shop table."),
+      t("Jokers    /jokers to reorder or sell."),
+      t("Items     /consumables to use or sell."),
+      t("Blinds    /blinds reopens the blind select dialog."),
     ].join("\n")
     return (
       <DialogLayout
-        header={<DialogHeader title="Help" closeLabel="esc" />}
-        footer={{ actions: { primary: [{ title: "ok", key: "enter", onTrigger: () => dialog.clear() }] } }}
+        header={<DialogHeader title={t("Help")} closeLabel="esc" />}
+        footer={{ actions: { primary: [{ title: t("ok"), key: "enter", onTrigger: () => dialog.clear() }] } }}
       >
         <text fg={theme.text.muted} wrapMode="word">
           {help}
@@ -146,9 +163,13 @@ export function createBalatroDialogs(context: Plugin.Context) {
       const list: DialogSelectOption<string>[] = []
       if (state.hasSave) {
         list.push({
-          title: "Continue Run",
+          title: t("Continue Run"),
           value: "continue",
-          description: `Ante ${state.ante}/${state.maxAnte} · Round ${state.round}`,
+          description: t("Ante {{ante}}/{{max}} · Round {{round}}", {
+            ante: state.ante,
+            max: state.maxAnte,
+            round: state.round,
+          }),
           footer: `$${state.money}`,
           footerColor: moneyColor(theme),
           onSelect: () => {
@@ -163,9 +184,9 @@ export function createBalatroDialogs(context: Plugin.Context) {
         })
       }
       list.push({
-        title: "New Run",
+        title: t("New Run"),
         value: "new",
-        description: "Choose a Deck and Stake to start",
+        description: t("Choose a Deck and Stake to start"),
         onSelect: () => {
           if (!state.hasSave) {
             openDeckSelect()
@@ -173,9 +194,9 @@ export function createBalatroDialogs(context: Plugin.Context) {
           }
           void context.ui.dialog
             .confirm({
-              title: "New Run",
-              message: "Starting a new run abandons your current progress.",
-              label: { confirm: "start", cancel: "cancel" },
+              title: t("New Run"),
+              message: t("Starting a new run abandons your current progress."),
+              label: { confirm: t("start"), cancel: t("cancel") },
             })
             .then((ok) => {
               if (ok) openDeckSelect()
@@ -184,22 +205,22 @@ export function createBalatroDialogs(context: Plugin.Context) {
         },
       })
       list.push({
-        title: "Help",
+        title: t("Help"),
         value: "help",
-        description: "Rules, commands and controls",
+        description: t("Rules, commands and controls"),
         onSelect: () => openHelp(),
       })
       if (state.hasSave) {
         list.push({
-          title: "Abandon Run",
+          title: t("Abandon Run"),
           value: "abandon",
-          description: "Clear current save and reset",
+          description: t("Clear current save and reset"),
           onSelect: () => {
             void context.ui.dialog
               .confirm({
-                title: "Abandon Run",
-                message: "Abandon this run? Your save will be deleted.",
-                label: { confirm: "abandon", cancel: "cancel" },
+                title: t("Abandon Run"),
+                message: t("Abandon this run? Your save will be deleted."),
+                label: { confirm: t("abandon"), cancel: t("cancel") },
               })
               .then((ok) => {
                 if (ok) {
@@ -221,8 +242,8 @@ export function createBalatroDialogs(context: Plugin.Context) {
         options={options()}
         renderFilter={false}
         footerHints={[
-          { title: "Close", label: "esc", side: "left", group: "secondary" },
-          { title: "Select", label: "enter", side: "right", group: "primary" },
+          { title: t("Close"), label: "esc", side: "left", group: "secondary" },
+          { title: t("Select"), label: "enter", side: "right", group: "primary" },
         ]}
       />
     )
@@ -233,20 +254,20 @@ export function createBalatroDialogs(context: Plugin.Context) {
     const options = createMemo<DialogSelectOption<string>[]>(() => {
       const width = detailWidth()
       return DECKS.map((deck, index) => ({
-        title: deck.name,
+        title: t(deck.name),
         value: deck.id,
-        details: [...wrapDetails([deck.description], width), ...(index < DECKS.length - 1 ? [""] : [])],
+        details: [...wrapDetails([t(deck.description)], width), ...(index < DECKS.length - 1 ? [""] : [])],
         onSelect: () => openStakeSelect(deck.id),
       }))
     })
     return (
       <DialogSelect
-        title="Select Deck"
+        title={t("Select Deck")}
         options={options()}
         renderFilter={false}
         footerHints={[
-          { title: "Close", label: "esc", side: "left", group: "secondary" },
-          { title: "Select", label: "enter", side: "right", group: "primary" },
+          { title: t("Close"), label: "esc", side: "left", group: "secondary" },
+          { title: t("Select"), label: "enter", side: "right", group: "primary" },
         ]}
       />
     )
@@ -257,9 +278,9 @@ export function createBalatroDialogs(context: Plugin.Context) {
     const options = createMemo<DialogSelectOption<string>[]>(() => {
       const width = detailWidth()
       return STAKES.map((stake, index) => ({
-        title: stake.name,
+        title: t(stake.name),
         value: stake.id,
-        details: [...wrapDetails([stake.description], width), ...(index < STAKES.length - 1 ? [""] : [])],
+        details: [...wrapDetails([t(stake.description)], width), ...(index < STAKES.length - 1 ? [""] : [])],
         onSelect: () => {
           balatroStore.startNewRun(props.deckId, stake.id)
           openBlinds()
@@ -268,12 +289,12 @@ export function createBalatroDialogs(context: Plugin.Context) {
     })
     return (
       <DialogSelect
-        title="Select Stake"
+        title={t("Select Stake")}
         options={options()}
         renderFilter={false}
         footerHints={[
-          { title: "Close", label: "esc", side: "left", group: "secondary" },
-          { title: "Select", label: "enter", side: "right", group: "primary" },
+          { title: t("Close"), label: "esc", side: "left", group: "secondary" },
+          { title: t("Select"), label: "enter", side: "right", group: "primary" },
         ]}
       />
     )
@@ -290,22 +311,26 @@ export function createBalatroDialogs(context: Plugin.Context) {
       state.blinds.forEach((blind, idx) => {
         const isCurrent = idx === state.currentBlindIndex
         const selectable = isCurrent && state.phase === "blinds"
-        const statusLabel =
+        const statusLabel = t(
           blind.status === "current"
             ? "Current"
             : blind.status === "defeated"
               ? "Defeated"
               : blind.status === "skipped"
                 ? "Skipped"
-                : "Upcoming"
-        const category = `${blind.name}${blind.kind === "boss" ? " (Boss)" : ""} · ${statusLabel}`
+                : "Upcoming",
+        )
+        const category = `${t(blind.name)}${blind.kind === "boss" ? t(" (Boss)") : ""} · ${statusLabel}`
 
-        const selectDetails = blind.bossEffect ? wrapDetails([blind.bossEffect], width) : undefined
+        const selectDetails = blind.bossEffect ? wrapDetails([t(blind.bossEffect)], width) : undefined
         list.push({
-          title: "Select",
+          title: t("Select"),
           value: `select-${idx}`,
           category,
-          footer: `Target ${formatNumber(blind.target)} · $${blind.reward}`,
+          footer: t("Target {{target}} · ${{reward}}", {
+            target: formatNumber(blind.target),
+            reward: blind.reward,
+          }),
           footerColor: moneyColor(theme),
           details: selectDetails,
           disabled: !selectable,
@@ -317,11 +342,11 @@ export function createBalatroDialogs(context: Plugin.Context) {
 
         if (blind.kind !== "boss") {
           list.push({
-            title: "Skip",
+            title: t("Skip"),
             value: `skip-${idx}`,
             category,
-            footer: blind.skipTag?.name,
-            details: blind.skipTag ? wrapDetails([blind.skipTag.description], width) : undefined,
+            footer: blind.skipTag ? t(blind.skipTag.name) : undefined,
+            details: blind.skipTag ? wrapDetails([t(blind.skipTag.description)], width) : undefined,
             disabled: !selectable,
             onSelect: () => {
               balatroStore.skipCurrentBlind()
@@ -334,12 +359,12 @@ export function createBalatroDialogs(context: Plugin.Context) {
           if (left !== 0) {
             const bossUp = state.currentBlindIndex === 2 && state.phase === "blinds"
             list.push({
-              title: "Reroll Boss",
+              title: t("Reroll Boss"),
               value: `reroll-boss-${idx}`,
               category,
-              footer: left < 0 ? "Reroll $10" : `Reroll $10 · ${left} left`,
+              footer: left < 0 ? t("Reroll $10") : t("Reroll $10 · {{count}} left", { count: left }),
               footerColor: moneyColor(theme),
-              details: wrapDetails(["Swap the Boss Blind for a different one this Ante."], width),
+              details: wrapDetails([t("Swap the Boss Blind for a different one this Ante.")], width),
               disabled: !bossUp || state.money < 10,
               onSelect: () => {
                 balatroStore.rerollBoss()
@@ -353,13 +378,13 @@ export function createBalatroDialogs(context: Plugin.Context) {
 
     return (
       <DialogSelect
-        title={`Ante ${state.ante}/${state.maxAnte} — Blinds`}
+        title={t("Ante {{ante}}/{{max}} — Blinds", { ante: state.ante, max: state.maxAnte })}
         options={options()}
         renderFilter={false}
         showDisabled
         footerHints={[
-          { title: "Close", label: "esc", side: "left", group: "secondary" },
-          { title: "Select", label: "enter", side: "right", group: "primary" },
+          { title: t("Close"), label: "esc", side: "left", group: "secondary" },
+          { title: t("Select"), label: "enter", side: "right", group: "primary" },
         ]}
       />
     )
@@ -394,14 +419,22 @@ export function createBalatroDialogs(context: Plugin.Context) {
 
     const title = createMemo(() => {
       const p = pack()
-      if (!p) return "Booster Pack"
+      if (!p) return t("Booster Pack")
       const pend = pending()
       if (pend) {
-        return `${pend.name} — Select up to ${pend.targetCount} card(s) (${selectedTargets().length}/${pend.targetCount})`
+        return t("{{name}} — Select up to {{count}} card(s) ({{chosen}}/{{count}})", {
+          name: t(pend.name),
+          count: String(pend.targetCount),
+          chosen: selectedTargets().length,
+        })
       }
       const handPreview =
-        p.tempHand.length > 0 ? ` · Hand: ${p.tempHand.map(cardLabel).join(" ")}` : ""
-      return `${p.name} (Pick ${p.remainingPicks})${handPreview}`
+        p.tempHand.length > 0 ? t(" · Hand: {{cards}}", { cards: p.tempHand.map(cardLabel).join(" ") }) : ""
+      return t("{{name}} (Pick {{count}}){{hand}}", {
+        name: t(p.name),
+        count: p.remainingPicks,
+        hand: handPreview,
+      })
     })
 
     const options = createMemo<DialogSelectOption<string>[]>(() => {
@@ -414,15 +447,16 @@ export function createBalatroDialogs(context: Plugin.Context) {
           return {
             title: `${picked ? "●" : "○"} ${i + 1}. ${cardLabel(card)}`,
             value: card.id,
-            description: card.effects.length > 0 ? card.effects.map(formatEffectTag).join(" · ") : `+${card.chips} Chips`,
+            description:
+              card.effects.length > 0 ? card.effects.map(formatEffectTag).join(" · ") : t("+{{count}} Chips", { count: card.chips }),
             onSelect: confirmTarget,
           }
         })
       }
       return p.options.map((opt) => ({
-        title: opt.name,
+        title: itemName(opt),
         value: opt.id,
-        details: wrapDetails([opt.description], detailWidth()),
+        details: wrapDetails([itemDescription(opt)], detailWidth()),
         onSelect: () => {
           const res = balatroStore.pickPackOption(opt.id)
           if (res.done) {
@@ -442,8 +476,8 @@ export function createBalatroDialogs(context: Plugin.Context) {
           context.ui.dialog.clear()
         }}
         footerHints={[
-          { title: "Skip Pack", label: "esc", side: "left", group: "secondary" },
-          { title: pending() ? "Confirm" : "Select", label: "enter", side: "right", group: "primary" },
+          { title: t("Skip Pack"), label: "esc", side: "left", group: "secondary" },
+          { title: pending() ? t("Confirm") : t("Select"), label: "enter", side: "right", group: "primary" },
         ]}
         actions={
           pending()
@@ -451,7 +485,7 @@ export function createBalatroDialogs(context: Plugin.Context) {
                 {
                   command: "dialog.balatro.pack.toggle",
                   bind: "space",
-                  title: "Toggle Target",
+                  title: t("Toggle Target"),
                   side: "left",
                   group: "secondary",
                   onTrigger: (option) => toggleTarget(option.value),
@@ -486,12 +520,12 @@ export function createBalatroDialogs(context: Plugin.Context) {
       const width = detailWidth()
       return state.jokers.map((joker, idx) => {
         const confirming = confirmSellId() === joker.id
-        const label = `${idx + 1}. ${joker.name}${joker.edition ? ` [${joker.edition}]` : ""} · ${joker.rarity}${joker.eternal ? " · Eternal" : ""}`
+        const label = `${idx + 1}. ${t(joker.name)}${joker.edition ? ` [${t(joker.edition)}]` : ""} · ${t(joker.rarity)}${joker.eternal ? t(" · Eternal") : ""}`
         // Static value line so the player can compare Jokers at a glance.
         const status = jokerStatus(joker)
         const detail = confirming
-          ? "Press backspace/delete again to confirm sell"
-          : `${joker.description}${status.amount && status.amount !== "—" ? `  (${status.amount})` : ""}`
+          ? t("Press backspace/delete again to confirm sell")
+          : `${t(joker.description)}${status.amount && status.amount !== "—" ? `  (${status.amount})` : ""}`
         return {
           title: label,
           titleView: (
@@ -504,12 +538,11 @@ export function createBalatroDialogs(context: Plugin.Context) {
             ...wrapDetails([detail], width),
             ...(idx < state.jokers.length - 1 ? [""] : []),
           ],
-          footer:
-            joker.eternal
-              ? "Eternal"
-              : joker.effect?.kind === "duplicate-on-sell" && (joker.roundsHeld ?? 0) < 2
-                ? `${joker.roundsHeld ?? 0}/2 rounds`
-                : `+$${joker.sellValue}`,
+          footer: joker.eternal
+            ? t("Eternal")
+            : joker.effect?.kind === "duplicate-on-sell" && (joker.roundsHeld ?? 0) < 2
+              ? t("{{count}}/2 rounds", { count: joker.roundsHeld ?? 0 })
+              : `+$${joker.sellValue}`,
           footerColor: moneyColor(theme),
           fg: confirming ? theme.text.feedback.warning.base : undefined,
         }
@@ -518,28 +551,28 @@ export function createBalatroDialogs(context: Plugin.Context) {
 
     return (
       <DialogSelect
-        title={`Jokers (${state.jokers.length}/${state.jokerSlots})`}
+        title={t("Jokers ({{count}}/{{max}})", { count: state.jokers.length, max: state.jokerSlots })}
         options={options()}
         renderFilter={false}
         onMove={() => setConfirmSellId(undefined)}
-        footerHints={[{ title: "Close", label: "esc", side: "left", group: "secondary" }]}
+        footerHints={[{ title: t("Close"), label: "esc", side: "left", group: "secondary" }]}
         actions={[
           {
             command: "dialog.balatro.jokers.move-left",
             bind: "[",
-            title: "Move Left",
+            title: t("Move Left"),
             onTrigger: (opt) => balatroStore.moveJoker(opt.value, -1),
           },
           {
             command: "dialog.balatro.jokers.move-right",
             bind: "]",
-            title: "Move Right",
+            title: t("Move Right"),
             onTrigger: (opt) => balatroStore.moveJoker(opt.value, 1),
           },
           {
             command: "dialog.balatro.jokers.sell",
             bind: "backspace, delete",
-            title: "Sell",
+            title: t("Sell"),
             onTrigger: (opt) => triggerSell(opt.value),
           },
         ]}
@@ -568,7 +601,7 @@ export function createBalatroDialogs(context: Plugin.Context) {
       const width = detailWidth()
       return state.consumables.map((item, idx) => {
         const confirming = confirmSellId() === item.id
-        const label = `${idx + 1}. ${item.name} · ${item.kind}`
+        const label = `${idx + 1}. ${t(item.name)} · ${t(item.kind)}`
         return {
           title: label,
           titleView: (
@@ -578,7 +611,7 @@ export function createBalatroDialogs(context: Plugin.Context) {
           ),
           value: idx,
           details: [
-            ...wrapDetails(confirming ? ["Press backspace/delete again to confirm sell"] : [item.description], width),
+            ...wrapDetails(confirming ? [t("Press backspace/delete again to confirm sell")] : [t(item.description)], width),
             ...(idx < state.consumables.length - 1 ? [""] : []),
           ],
           footer: `+$${item.sellValue}`,
@@ -592,7 +625,7 @@ export function createBalatroDialogs(context: Plugin.Context) {
               if (balatroStore.openConsumeTarget(idx)) {
                 context.ui.dialog.clear()
               } else {
-                void context.ui.dialog.alert({ title: "No hand to target", message: "Play a blind first." })
+                void context.ui.dialog.alert({ title: t("No hand to target"), message: t("Play a blind first.") })
               }
             }
           },
@@ -602,19 +635,22 @@ export function createBalatroDialogs(context: Plugin.Context) {
 
     return (
       <DialogSelect
-        title={`Consumables (${state.consumables.length}/${state.consumableSlots})`}
+        title={t("Consumables ({{count}}/{{max}})", {
+          count: state.consumables.length,
+          max: state.consumableSlots,
+        })}
         options={options()}
         renderFilter={false}
         onMove={() => setConfirmSellId(undefined)}
         footerHints={[
-          { title: "Close", label: "esc", side: "left", group: "secondary" },
-          { title: "Use", label: "enter", side: "right", group: "primary" },
+          { title: t("Close"), label: "esc", side: "left", group: "secondary" },
+          { title: t("Use"), label: "enter", side: "right", group: "primary" },
         ]}
         actions={[
           {
             command: "dialog.balatro.consumables.sell",
             bind: "backspace, delete",
-            title: "Sell",
+            title: t("Sell"),
             onTrigger: (opt) => triggerSell(opt.value),
           },
         ]}
@@ -625,22 +661,35 @@ export function createBalatroDialogs(context: Plugin.Context) {
   function StatusDialog() {
     const state = balatroStore.state
     const theme = useTheme().surface("dialog")
-    const deck = DECKS.find((d) => d.id === state.deckId)?.name ?? state.deckId
-    const stake = STAKES.find((s) => s.id === state.stakeId)?.name ?? state.stakeId
-    const options: DialogSelectOption<string>[] = [
-      { title: "Deck & Stake", value: "deck", footer: `${deck} · ${stake}` },
-      { title: "Progress", value: "progress", footer: `Ante ${state.ante}/${state.maxAnte} · Round ${state.round}` },
-      { title: "Score", value: "score", footer: `${formatNumber(state.score)} / ${formatNumber(state.targetScore)}` },
-      { title: "Money", value: "money", footer: `$${state.money}`, footerColor: moneyColor(theme) },
-      { title: "Hands / Discards", value: "hd", footer: `${state.handsLeft}/${state.maxHands} hands · ${state.discardsLeft}/${state.maxDiscards} discards` },
-      { title: "Deck Remaining", value: "rem", footer: `${state.deckRemaining.length} cards` },
-    ]
+    const deck = () => DECKS.find((d) => d.id === state.deckId)?.name ?? state.deckId
+    const stake = () => STAKES.find((s) => s.id === state.stakeId)?.name ?? state.stakeId
+    const options = createMemo<DialogSelectOption<string>[]>(() => [
+      { title: t("Deck & Stake"), value: "deck", footer: `${t(deck())} · ${t(stake())}` },
+      {
+        title: t("Progress"),
+        value: "progress",
+        footer: t("Ante {{ante}}/{{max}} · Round {{round}}", { ante: state.ante, max: state.maxAnte, round: state.round }),
+      },
+      { title: t("Score"), value: "score", footer: `${formatNumber(state.score)} / ${formatNumber(state.targetScore)}` },
+      { title: t("Money"), value: "money", footer: `$${state.money}`, footerColor: moneyColor(theme) },
+      {
+        title: t("Hands / Discards"),
+        value: "hd",
+        footer: t("{{handsLeft}}/{{maxHands}} hands · {{discardsLeft}}/{{maxDiscards}} discards", {
+          handsLeft: state.handsLeft,
+          maxHands: state.maxHands,
+          discardsLeft: state.discardsLeft,
+          maxDiscards: state.maxDiscards,
+        }),
+      },
+      { title: t("Deck Remaining"), value: "rem", footer: t("{{count}} cards", { count: state.deckRemaining.length }) },
+    ])
     return (
       <DialogSelect
-        title="Run Status"
-        options={options}
+        title={t("Run Status")}
+        options={options()}
         renderFilter={false}
-        footerHints={[{ title: "Close", label: "esc", side: "left", group: "secondary" }]}
+        footerHints={[{ title: t("Close"), label: "esc", side: "left", group: "secondary" }]}
       />
     )
   }

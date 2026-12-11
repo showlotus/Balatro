@@ -3,8 +3,9 @@ export * as Config from "."
 import { createBindingLookup } from "@opentui/keymap/extras"
 import { Vcs } from "@opencode/schema/vcs"
 import { Schema } from "effect"
-import { createContext, createMemo, onCleanup, type JSX, useContext } from "solid-js"
+import { createContext, createMemo, createRenderEffect, onCleanup, type JSX, useContext } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
+import { languages, setLanguage } from "../i18n"
 import { safeWatch } from "../util/watch"
 import { existsSync, lstatSync, realpathSync } from "node:fs"
 import path from "path"
@@ -263,6 +264,9 @@ export const Info = Schema.Struct({
     description: "Show the release highlights once after balatro updates",
   }),
   mouse: Schema.optional(Schema.Boolean).annotate({ description: "Enable terminal mouse capture" }),
+  language: Schema.optional(Schema.Literals(languages)).annotate({
+    description: "Interface language; missing means English",
+  }),
   cursor: Schema.optional(Cursor),
 })
 export type Info = Schema.Schema.Type<typeof Info>
@@ -363,6 +367,7 @@ export function ConfigProvider(props: {
   children: JSX.Element
 }) {
   const [config, setConfig] = createStore(props.config)
+  createRenderEffect(() => setLanguage(config.language ?? "en"))
   const host = props.service
   const apply = (info: Info) => setConfig(reconcile(resolve(info, props.options ?? { terminalSuspend: true })))
   let pending: Promise<unknown> = Promise.resolve()

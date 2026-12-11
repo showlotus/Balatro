@@ -4,6 +4,7 @@ import { createMemo, createSignal, For } from "solid-js"
 import { useNewDesigns } from "../../../config"
 import { Keymap } from "../../../context/keymap"
 import { useTheme, useThemes } from "../../../context/theme"
+import { t } from "../../../i18n"
 import { GAME_COLORS_FILTER, createGameHook, gameColors } from "./colors"
 import { DECKS, SUIT_ORDER, SUIT_SYMBOL } from "./data"
 import { deckSuitCounts, formatDeckMessage } from "./formatter"
@@ -22,8 +23,10 @@ function DeckTabs(props: { active: Suit | "all"; counts: Record<Suit, number>; c
   const suitColor = (suit: Suit) => (suit === "H" || suit === "D" ? colors().red : colors().black)
   const label = (tab: Suit | "all") => {
     const count = tab === "all" ? balatroStore.state.fullDeck.length : props.counts[tab]
-    if (tab === "all") return `All ${count}`
-    return props.compact ? `${SUIT_SYMBOL[tab]} ${count}` : `${SUIT_SYMBOL[tab]} ${TAB_LABEL[tab]} ${count}`
+    if (tab === "all") return t("All {{count}}", { count })
+    return props.compact
+      ? `${SUIT_SYMBOL[tab]} ${count}`
+      : `${SUIT_SYMBOL[tab]} ${t(TAB_LABEL[tab])} ${count}`
   }
   return (
     <box flexShrink={0} flexDirection="row" gap={1} paddingLeft={2} paddingRight={2}>
@@ -80,7 +83,10 @@ export function BalatroDeckPanel(props: { close: () => void }) {
     const selected = tab()
     return formatDeckMessage(state, selected === "all" ? undefined : selected)
   })
-  const deck = () => DECKS.find((entry) => entry.id === state.deckId)?.name ?? state.deckId
+  const deck = () => {
+    const name = DECKS.find((entry) => entry.id === state.deckId)?.name ?? state.deckId
+    return t(name)
+  }
 
   let scroll: ScrollBoxRenderable | undefined
   const scrollPage = (direction: -1 | 1) => {
@@ -94,14 +100,14 @@ export function BalatroDeckPanel(props: { close: () => void }) {
 
   Keymap.createLayer(() => ({
     commands: [
-      { bind: "escape,q", title: "Close deck viewer", group: "Balatro", run: props.close },
-      { bind: "up,k", title: "Scroll deck up", group: "Balatro", run: () => scroll?.scrollBy(-1) },
-      { bind: "down,j", title: "Scroll deck down", group: "Balatro", run: () => scroll?.scrollBy(1) },
-      { bind: "pageup", title: "Page deck up", group: "Balatro", run: () => scrollPage(-1) },
-      { bind: "pagedown", title: "Page deck down", group: "Balatro", run: () => scrollPage(1) },
+      { bind: "escape,q", title: t("Close deck viewer"), group: "Balatro", run: props.close },
+      { bind: "up,k", title: t("Scroll deck up"), group: "Balatro", run: () => scroll?.scrollBy(-1) },
+      { bind: "down,j", title: t("Scroll deck down"), group: "Balatro", run: () => scroll?.scrollBy(1) },
+      { bind: "pageup", title: t("Page deck up"), group: "Balatro", run: () => scrollPage(-1) },
+      { bind: "pagedown", title: t("Page deck down"), group: "Balatro", run: () => scrollPage(1) },
       {
         bind: "left,shift+tab",
-        title: "Previous deck tab",
+        title: t("Previous deck tab"),
         group: "Balatro",
         run: () => {
           const index = TABS.indexOf(tab())
@@ -110,7 +116,7 @@ export function BalatroDeckPanel(props: { close: () => void }) {
       },
       {
         bind: "right,tab",
-        title: "Next deck tab",
+        title: t("Next deck tab"),
         group: "Balatro",
         run: () => {
           const index = TABS.indexOf(tab())
@@ -124,15 +130,19 @@ export function BalatroDeckPanel(props: { close: () => void }) {
     <box width="100%" height="100%" flexDirection="column" backgroundColor={theme.background.base}>
       <box flexShrink={0} flexDirection="row" gap={2} paddingLeft={2} paddingRight={2} paddingTop={1}>
         <text fg={theme.text.base} attributes={TextAttributes.BOLD} wrapMode="none">
-          Deck
+          {t("Deck")}
         </text>
         <text fg={theme.text.muted} wrapMode="none" flexGrow={1} minWidth={0} truncate>
-          {` · ${deck()} · ${state.fullDeck.length} cards`}
+          {t(" · {{deck}} · {{count}} cards", { deck: deck(), count: state.fullDeck.length })}
         </text>
       </box>
       <box flexShrink={0} paddingLeft={2} paddingRight={2} paddingBottom={1}>
         <text fg={theme.text.muted} wrapMode="none">
-          {`Hand ${state.hand.length} · Draw ${state.deckRemaining.length} · Played ${state.fullDeck.length - state.hand.length - state.deckRemaining.length}`}
+          {t("Hand {{hand}} · Draw {{draw}} · Played {{played}}", {
+            hand: state.hand.length,
+            draw: state.deckRemaining.length,
+            played: state.fullDeck.length - state.hand.length - state.deckRemaining.length,
+          })}
         </text>
       </box>
       <DeckTabs active={tab()} counts={counts()} compact={dimensions().width < 96} onSelect={selectTab} />
@@ -158,7 +168,7 @@ export function BalatroDeckPanel(props: { close: () => void }) {
       </scrollbox>
       <box flexShrink={0} paddingLeft={2} paddingRight={2} paddingBottom={1}>
         <text fg={theme.text.muted} wrapMode="none">
-          esc close · tab suit · ↑/↓ scroll · pgup/pgdn page
+          {t("esc close · tab suit · ↑/↓ scroll · pgup/pgdn page")}
         </text>
       </box>
     </box>

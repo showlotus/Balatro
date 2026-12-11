@@ -1,3 +1,4 @@
+import { t } from "../i18n"
 import { DialogPrompt } from "../ui/dialog-prompt"
 import { type DialogContext, useDialog } from "../ui/dialog"
 import { useClient } from "../context/client"
@@ -14,8 +15,8 @@ export function DialogSessionRename(props: { sessionID: string; currentTitle?: s
 
   return (
     <DialogPrompt
-      title={`Rename ${noun().singular}`}
-      placeholder={`${Locale.titlecase(noun().singular)} title`}
+      title={t("Rename {{noun}}", { noun: t(noun().singular) })}
+      placeholder={t("{{noun}} title", { noun: t(Locale.titlecase(noun().singular)) })}
       value={props.currentTitle}
       onConfirm={(value) => {
         const title = value.trim()
@@ -25,7 +26,7 @@ export function DialogSessionRename(props: { sessionID: string; currentTitle?: s
           .then(() => dialog.clear())
           .catch((error) =>
             toast.show({
-              message: `Failed to rename ${noun().singular}: ${errorMessage(error)}`,
+              message: t("Failed to rename {{noun}}: {{error}}", { noun: t(noun().singular), error: errorMessage(error) }),
               variant: "error",
               duration: 5000,
             }),

@@ -37,15 +37,15 @@ export const GAME_COLORS_FILTER = [
   "$",
   ":",
   "/",
-  "Hand",
-  "Discards",
-  "Ante",
+  "筹码",
+  "倍率",
 ]
 
 const TOKEN =
-  /([◆✦◉▽] [A-Za-z0-9 .$+×]+|(?:[0-9JQKA]+)?[♠♥♦♣]|\+\d[\d,]* Chips|Chips \d[\d,]*|\+\d[\d,]* Mult|Mult \d[\d,]*|X\d[\d,]*(?:\.\d+)? Mult|[+-]?\$[\d,]+|= \+[\d,]+(?:\.\d+)?[KMBTQ]?|Score: [\d,]+(?:\.\d+)?[KMBTQ]?|\/[\d,]+(?:\.\d+)?[KMBTQ]?|Target: [\d,]+(?:\.\d+)?[KMBTQ]?|Ante \d+\/\d+|Hands: \d+\/\d+|Discards: \d+\/\d+|Hand: \d+\/\d+|Sort: (?:Rank|Suit)|Shift\+Tab)/g
+  /([◆✦◉▽] [A-Za-z0-9 .$+×\u4e00-\u9fff]+|(?:[0-9JQKA]+)?[♠♥♦♣]|\+\d[\d,]* (?:Chips|筹码)|(?:Chips|筹码) \d[\d,]*|\+\d[\d,]* (?:Mult|倍率)|(?:Mult|倍率) \d[\d,]*|X\d[\d,]*(?:\.\d+)? (?:Mult|倍率)|[+-]?\$[\d,]+|= \+[\d,]+(?:\.\d+)?[KMBTQ]?|(?:Score|得分): [\d,]+(?:\.\d+)?[KMBTQ]?|\/[\d,]+(?:\.\d+)?[KMBTQ]?|(?:Target|目标): [\d,]+(?:\.\d+)?[KMBTQ]?|(?:Ante|底注) \d+\/\d+|(?:Hands|出牌): \d+\/\d+|(?:Discards|弃牌): \d+\/\d+|(?:Hand|手牌): \d+\/\d+|Sort: (?:Rank|Suit)|排序: (?:点数|花色)|Shift\+Tab)/g
 const SUIT = /[♠♥♦♣]/
 const RED_SUITS = new Set(["♥", "♦"])
+const SCORE_PREFIX = /^(?:Score|得分): /
 
 export function gameColors(theme: ComponentTheme, newDesigns: boolean): GameColors {
   const step = newDesigns ? 400 : 200
@@ -128,12 +128,21 @@ function tokenColor(token: string, colors: GameColors): RGBA {
   if (suit) return RED_SUITS.has(suit) ? colors.red : colors.black
   if (token.startsWith("= +")) return colors.gain
   if (token === "Shift+Tab") return colors.hint
-  if (token.startsWith("Score:")) return colors.score
-      if (token.startsWith("Target:") || token.startsWith("Discards")) return colors.target
-  if (token.startsWith("Hands")) return colors.chips
-  if (token.startsWith("Ante") || token.startsWith("Hand:") || token.startsWith("Sort:")) return colors.money
+  if (SCORE_PREFIX.test(token)) return colors.score
+  if (token.startsWith("Target:") || token.startsWith("目标:") || token.startsWith("Discards") || token.startsWith("弃牌"))
+    return colors.target
+  if (token.startsWith("Hands") || token.startsWith("出牌")) return colors.chips
+  if (
+    token.startsWith("Ante") ||
+    token.startsWith("底注") ||
+    token.startsWith("Hand:") ||
+    token.startsWith("手牌:") ||
+    token.startsWith("Sort:") ||
+    token.startsWith("排序:")
+  )
+    return colors.money
   if (/^[+-]?\$/.test(token)) return colors.money
-  if (token.includes("Chips")) return colors.chips
+  if (token.includes("Chips") || token.includes("筹码")) return colors.chips
   if (token.startsWith("◆")) return colors.enhancement
   if (token.startsWith("✦")) return colors.edition
   if (token.startsWith("◉")) return colors.seal
@@ -153,7 +162,7 @@ function parseAmount(token: string): number | undefined {
 function reachedTarget(scoreToken: string, lookahead: string): boolean {
   const match = /^[\s*]*\/([\d,]+(?:\.\d+)?[KMBT]?)/.exec(lookahead)
   if (!match) return false
-  const score = parseAmount(scoreToken.slice("Score: ".length))
+  const score = parseAmount(scoreToken.replace(SCORE_PREFIX, ""))
   const target = parseAmount(match[1]!)
   return score !== undefined && target !== undefined && score >= target
 }
@@ -174,7 +183,7 @@ function split(text: string, colors: GameColors, lookahead = ""): { text: string
     const rest = raw.slice(index + 1)
     const ahead = (rest.length > 0 ? rest.map((p) => p.text).join("") + lookahead : lookahead) as string
     const fg =
-      part.text.startsWith("Score: ") && reachedTarget(part.text, ahead)
+      SCORE_PREFIX.test(part.text) && reachedTarget(part.text, ahead)
         ? colors.gain
         : tokenColor(part.text, colors)
     return [{ text: part.text, fg }]
