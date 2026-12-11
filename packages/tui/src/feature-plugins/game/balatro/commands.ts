@@ -7,6 +7,8 @@ import type { BalatroState } from "./types"
  */
 export function canRunCommand(id: string, state: BalatroState): boolean {
   const active = state.phase !== "idle"
+  const over = state.phase === "gameover"
+  const ended = over || state.phase === "victory"
   // `animating` means a bubble is still being revealed; most actions must wait.
   const inBlind = state.phase === "playing" && !state.animating
   const inShop = state.phase === "shop" && !state.animating
@@ -25,11 +27,11 @@ export function canRunCommand(id: string, state: BalatroState): boolean {
     case "balatro.next":
       return inShop || state.phase === "blinds"
     case "balatro.blinds":
-      return active
+      return active && !ended
     case "balatro.jokers":
-      return active && state.jokers.length > 0
+      return active && !over && state.jokers.length > 0
     case "balatro.consumables":
-      return active && state.consumables.length > 0
+      return active && !over && state.consumables.length > 0
     case "balatro.status":
       return active
     case "balatro.deck":

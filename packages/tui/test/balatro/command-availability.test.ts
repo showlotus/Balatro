@@ -75,9 +75,9 @@ describe("phase gating", () => {
     expect(allowed(ready({ phase: "idle" }))).toEqual(["balatro.menu"])
   })
 
-  test("gameover keeps the inspection commands but drops the actions", () => {
+  test("gameover keeps the status view but drops the actions and blinds", () => {
     const commands = allowed(ready({ phase: "gameover" }))
-    expect(commands).toContain("balatro.blinds")
+    expect(commands).not.toContain("balatro.blinds")
     expect(commands).toContain("balatro.status")
     expect(commands).not.toContain("balatro.play")
     expect(commands).not.toContain("balatro.buy")
