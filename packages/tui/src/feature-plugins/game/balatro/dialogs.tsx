@@ -12,6 +12,7 @@ import { stringWidth } from "../../../util/string-width"
 import { DECKS, STAKES } from "./data"
 import { moneyColor } from "./colors"
 import { formatEffectTag, formatNumber, itemDescription, itemName } from "./formatter"
+import { formatPlaytime, sessionPlaytime, totalPlaytime } from "./playtime"
 import { balatroStore, cardLabel, jokerStatus } from "./store"
 
 function wrapLine(text: string, maxWidth: number): string[] {
@@ -683,6 +684,16 @@ export function createBalatroDialogs(context: Plugin.Context) {
         }),
       },
       { title: t("Deck Remaining"), value: "rem", footer: t("{{count}} cards", { count: state.deckRemaining.length }) },
+      {
+        title: t("Play time"),
+        value: "time",
+        footer: <span>{formatPlaytime(sessionPlaytime())}</span>,
+      },
+      {
+        title: t("Total play time"),
+        value: "total",
+        footer: <span>{formatPlaytime(totalPlaytime())}</span>,
+      },
     ])
     return (
       <DialogSelect

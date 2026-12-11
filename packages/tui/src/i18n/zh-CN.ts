@@ -142,6 +142,9 @@ export const messages: Record<string, string> = {
   "{{ante}} · Victory": "{{ante}} · 胜利",
   "Shop": "商店",
 
+  "m": "分",
+  "h": "小时",
+  "d": "天",
   "Jokers · {{count}}/{{max}}": "小丑牌 · {{count}}/{{max}}",
   "Consumables · {{count}}/{{max}}": "消耗牌 · {{count}}/{{max}}",
   "Tags · {{count}}": "标签 · {{count}}",
@@ -217,6 +220,8 @@ export const messages: Record<string, string> = {
   "{{handsLeft}}/{{maxHands}} hands · {{discardsLeft}}/{{maxDiscards}} discards": "出牌 {{handsLeft}}/{{maxHands}} · 弃牌 {{discardsLeft}}/{{maxDiscards}}",
   "Deck Remaining": "剩余牌堆",
   "{{count}} cards": "{{count}} 张牌",
+  "Play time": "游玩时间",
+  "Total play time": "累计游玩时间",
   "Run Status": "对局状态",
 
   "Selected: {{count}} · Total: ${{total}}": "已选 {{count}} · 合计 ${{total}}",

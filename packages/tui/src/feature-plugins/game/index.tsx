@@ -1,4 +1,5 @@
 import { Plugin } from "@opencode/plugin/tui"
+import { onBlur, onFocus } from "@opentui/solid"
 import { createEffect, on, onCleanup, onMount, Show, untrack } from "solid-js"
 import { registerCommandScope, type CommandOverride } from "../../context/command-scope"
 import { Keymap, MODE } from "../../context/keymap"
@@ -10,6 +11,16 @@ import { useToast } from "../../ui/toast"
 import { canRunCommand } from "./balatro/commands"
 import { BalatroDeckPanel } from "./balatro/deck-panel"
 import { createBalatroDialogs } from "./balatro/dialogs"
+import {
+  attachPlaytime,
+  detachPlaytime,
+  forgetPlaytime,
+  loadPlaytime,
+  persistPlaytime,
+  playtimeActivity,
+  playtimeBlur,
+  playtimeTick,
+} from "./balatro/playtime"
 import { activeSessionID, deletedSessions, setActiveSessionID } from "./balatro/session"
 import { BalatroSidebar } from "./balatro/sidebar"
 import { BalatroPromptInfo, BalatroStatusBar } from "./balatro/status-bar"
@@ -156,6 +167,7 @@ function BalatroSessionState(props: { context: Plugin.Context; sessionID: string
     const run = record.run?.hasSave ? record.run : createInitialSave()
     balatroStore.restore(run)
     setActiveSessionID(props.sessionID)
+    attachPlaytime(props.sessionID)
     hydrating = false
     if (!run.hasSave) queueMicrotask(() => activeDialogs?.openDeckSelect())
     else if (run.phase === "blinds") queueMicrotask(() => activeDialogs?.openBlinds())
@@ -183,6 +195,7 @@ function BalatroSessionState(props: { context: Plugin.Context; sessionID: string
   })
 
   onCleanup(() => {
+    detachPlaytime()
     disposed = true
     clearTimeout(timer)
     balatroStore.flush()
@@ -285,10 +298,20 @@ export default Plugin.define({
           ),
         )
 
+        onMount(() => {
+          loadPlaytime(context.storage)
+          const timer = setInterval(playtimeTick, 1000)
+          onCleanup(() => clearInterval(timer))
+        })
+        onFocus(playtimeActivity)
+        onBlur(playtimeBlur)
+        onCleanup(keymap.intercept("key:after", playtimeActivity))
+
         onCleanup(
           context.data.on("session.deleted", (event) => {
             const sessionID = event.data.sessionID
             deletedSessions.add(sessionID)
+            forgetPlaytime(sessionID)
             if (activeSessionID() === sessionID) {
               setActiveSessionID(undefined)
               balatroStore.restore(createInitialSave())
@@ -596,5 +619,10 @@ export default Plugin.define({
         return null
       },
     })
+
+    return async () => {
+      await persistPlaytime()
+      await context.storage.flush()
+    }
   },
 })
