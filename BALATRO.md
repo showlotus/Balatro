@@ -12,9 +12,9 @@
 3. **展示**：游戏的展示内容统一用 Markdown 格式，由 dsterm 自带的 Markdown 渲染器显示。
 4. **文案**：界面文案以英文为默认，可以切换到简体中文（2026-12-10 确认）。在 `/settings` 第一行 `Language` 切换，选项固定显示 `English` / `Chinese`，保存后立即生效，不用重启。命令名、按键名、主题名和品牌名不翻译。详见第 8 节「多语言」。
 5. **配色**：花色默认两色。Clubs 和 Spades 为黑色，Hearts 和 Diamonds 为红色。
-6. **入口**：`/balatro`（或 `ctrl+m`）打开菜单，四个选项是 Continue Run、New Run、Help、Abandon Run；没有存档时只剩 New Run 和 Help。在 Home 上按回车会直接新建一局，不必经过菜单。
-7. **开局流程**：New Run → 选择牌组 → 为所选牌组选择挑战等级 → 进入游戏。
-8. **手牌**：进入游戏后在对话流中以纵向表格展示当前手牌（每张牌一行，完整展示多效果介绍）；支持按点数（从大到小）或按花色（黑桃、红桃、梅花、方块，组内从大到小）排序，并提供快捷键 `shift+tab` 切换（只在出牌阶段、没有打开选牌面板、揭示动画不在播放时生效）。
+6. **入口**：`/balatro`（或 `ctrl+m`）打开菜单，四个选项是 Continue Run、New Run、Help、Abandon Run；没有存档时只剩 New Run 和 Help。在 Home 上按回车会打开牌组选择，不必经过菜单。
+7. **开局流程**：选择牌组 → 为所选牌组选择挑战等级 → 进入游戏。从 Home 开始时两个弹窗都叠在 Home 上，选定挑战等级后才新建对局、进入对话页并直接开局，中途退出不会留下空对局；从菜单的 New Run 开始时在当前对局里重开。`esc` 逐级后退：挑战等级 → 牌组 → 打开它的地方（Home 或菜单）。没有存档的对局页一定有牌组弹窗盖着，关掉就回 Home，所以对话页不会停在空白状态（2026-12-11 确认，见 5.2）。
+8. **手牌**：进入游戏后在对话流中以纵向表格展示当前手牌（每张牌一行，完整展示多效果介绍）；支持按点数（从大到小）或按花色（黑桃、红桃、梅花、方块，组内从大到小）排序，并提供快捷键 `ctrl+g` 切换（出牌阶段、揭示动画不在播放时生效，选牌面板打开时也可用；这是唯一的排序快捷键）。
 9. **工作顺序**：先梳理清楚每个功能的触发动作与流转，再用假数据搭交互骨架，最后接入游戏逻辑。三步都已完成，剩余事项见第 8 节的待办。
 10. **落地位置**：Balatro 仓库。早期在 dsterm 仓库的 `feat/balatro` 分支上开发，2026-12-04 起以独立的 Balatro 仓库为准。
 11. **选牌**：支持在命令里直接写序号，也支持 question 式的多选。序号支持区间和混排，重叠取合集，超过 5 张拦下。详见 6.2。
@@ -41,9 +41,10 @@
 - 以内置 feature plugin 的形式实现，代码放在 `packages/tui/src/feature-plugins/game/`，在 `plugin/builtins.ts` 注册。
 - 带参数的命令（`/play`、`/discard`、`/buy`）声明 `arguments: true`，在本地执行；没有参数的命令不声明，否则要按两次回车才执行。
 - 游戏状态保存在 TUI 本地，不依赖 service。
-- 存档：一会话一局，每个会话各存一份（`record.<sessionID>`）。内容是整个游戏状态去掉运行时字段（揭示动画、选牌面板）后的本地 JSON，经插件 API 的 `context.storage` 写入，包含对话流里的游戏气泡。状态变化后的下一轮事件循环写入，同一轮里的多次变化合并成一次；揭示动画播放中不写，结束后写一次。
+- 存档：一会话一局，每个会话各存一份（`record.<sessionID>`）。内容是整个游戏状态去掉运行时字段（揭示动画、选牌面板）后的本地 JSON，经插件 API 的 `context.storage` 写入，包含对话流里的游戏气泡。状态变化后的下一轮事件循环写入，同一轮里的多次变化合并成一次；揭示动画播放中不写，结束后写一次；离开这个会话时（切换对局或回 Home）再写一次。
 - 宿主侧的改动：
   - `routes/session/index.tsx` 挂载 `BalatroTranscript`（对话流里的游戏消息）和选牌面板，见 6.2。
+  - `routes/home.tsx` 的回车只打开牌组选择；选定挑战等级后才新建对局并进入对话页，见 5.2。
   - 输入拦截走命令作用域（`context/command-scope.ts`）：作用域内的未知斜杠命令不发送，弹 `Unknown balatro command`；非命令的输入也不发送，弹 `balatro accepts commands only · /balatro for the menu`。
 - 游戏逻辑只产出状态和 Markdown 字符串，界面不含任何规则。
 
@@ -58,12 +59,15 @@
 | `<markdown>` 的 `inlineHook` 可以给段落、标题、表格单元格里的文字片段设置颜色；`inlineHookFilter` 可限定只处理包含指定字符串的块 | `@opentui/core` 0.9.9 的 `Markdown.d.ts`，用例见 `ui/session-link.ts` |
 | 可复用的宿主组件：`DialogSelect`、`DialogLayout`、`DialogHeader`、`DialogFooter`。可用的槽位：`session.composer.top`、`prompt.footer`、`prompt.footer.status`、`prompt.metadata`、`sidebar.content`、`session.panel` | `packages/tui/src/ui/`、`plugin/context.tsx` |
 | 默认键位里 `alt+` 组合只占用了 `alt+up` 和 `alt+down`；`tab` 仅在补全弹窗时绑定 `prompt.autocomplete.complete`，输入框为空且无补全/弹窗时未被占用 | `config/keybind.ts` |
+| 宿主默认键位里 `ctrl+g` 绑定 `session.first`（跳到第一条消息，同一个键位还有 `home` / `alt+home` / `kphome`）。Balatro 的默认配置把它覆盖成 `home,alt+home,kphome`，`ctrl+g` 让给排序 | `config/keybind.ts`、`packages/cli/src/config/balatro-defaults.ts` |
 | dsterm 的 service 是内存实现，`/synthetic` 是空实现，没有服务端插件机制 | `packages/service/src/server.ts` |
 | question 表单（`FormPrompt`）出现时替换输入框显示。多选的按键是 `↑↓` 或 `jk` 移动、`return` 和 `space` 切换、`1`–`9` 切换第 N 项、`tab` 或 `→` 进入确认页后 `return` 提交、`esc` 取消。组件绑定表单队列和回复流程，游戏不能直接挂载 | `packages/tui/src/routes/session/form.tsx`、`packages/tui/src/routes/session/index.tsx` |
 | dsterm 内置 46 个斜杠命令，没有以 `balatro` 开头的，但 `/status` 和 `/new` 已被占用。`parseSlashHead` 把第一个空白之前的整段当作命令名，冒号可用。斜杠补全按名称和描述模糊匹配，最多显示 10 条。`submitInner` 只对声明了 `arguments: true` 的命令本地执行，命令名是大小写敏感的精确匹配 | `packages/tui/src/prompt/parse.ts`、`packages/tui/src/component/prompt/` 下的 `index.tsx` 和 `autocomplete.tsx` |
 | 宿主的列表对话框（`DialogSelect`）支持按 `category` 分组，小标题是一个字符串。每行可以带右侧文字和额外的小字行。标成 `disabled` 的选项默认会被从列表里过滤掉，不会只是变暗；设了 `showDisabled` 之后保留显示、变暗，光标跳过（盲注弹窗用的是这种） | `packages/tui/src/ui/dialog-select.tsx` |
 | dsterm 的 sidebar 有 `sidebar.content` 和 `sidebar.footer` 两个槽位可供插件使用；固定宽 46 列（内容区约 41 列），`session.sidebar` 默认 `auto`，仅在可用宽度 > 120 列时常驻显示。宿主原来的 `<leader>b`（默认 `ctrl+x b`）覆盖层开关（`session.sidebar.toggle`）在 Balatro 里已禁用 | `packages/plugin/src/tui/context.ts`、`packages/tui/src/ui/layout.ts`、`packages/tui/src/component/session-frame.tsx` |
-| 列表对话框支持弹窗级的单键动作（`actions`，`selection: "none"` 时显示在底部按键提示里）和额外的按键绑定（`bindings`），每行可以用 `fg` 单独设颜色。把 `renderFilter` 设为 `false` 可以隐藏搜索框，隐藏后列表显示全部未标 `disabled` 的选项。插件的对话框接口 `show(render, onClose)` 是替换当前内容，所以弹窗可以不关、原地更新 | `packages/tui/src/ui/dialog-select.tsx`、`packages/tui/src/plugin/api.tsx` |
+| 列表对话框支持弹窗级的单键动作（`actions`，`selection: "none"` 时显示在底部按键提示里）和额外的按键绑定（`bindings`），每行可以用 `fg` 单独设颜色。把 `renderFilter` 设为 `false` 可以隐藏搜索框，隐藏后列表显示全部未标 `disabled` 的选项。插件的对话框接口 `show(render, onClose)` 是替换当前内容，所以弹窗可以不关、原地更新。`onClose` 在按 `esc`、按 `ctrl+c`、点击弹窗外的遮罩以及被另一个弹窗替换时都会被调用，并且先于出栈执行；要在里面打开别的弹窗得用 `queueMicrotask` 延后，并自己区分「选定离开」和「关闭」 | `packages/tui/src/ui/dialog-select.tsx`、`packages/tui/src/ui/dialog.tsx`、`packages/tui/src/plugin/api.tsx` |
+| 插件槽位的输入是惰性求值的：`Slot` 用 `mergeProps(input)` 合并，宿主写的是 `input={{ sessionID: route.sessionID }}`。路由离开后再读 `props.sessionID`，得到的是 `undefined`（回 Home）或下一个对局的 id（切换对局）。卸载后还会执行的代码（清理函数、定时器回调）要在挂载时把 id 存成常量（2026-12-11 离线实跑确认） | `packages/tui/src/plugin/render.tsx`、`packages/tui/src/routes/session/index.tsx` |
+| `data.session.create` 是乐观创建：本地先登记一条记录，对局页立刻挂载，服务端的创建请求同时在途，返回 `{ id, request }`。新对局一挂载就发服务端请求会 404，要先等 `request` 落地（2026-12-11 离线实跑确认） | `packages/client/src/solid/data.ts` |
 
 已知风险：
 
@@ -95,21 +99,36 @@
 
 当前实现（2026-12-11 按代码核对）：
 
-- 在对局会话里，`/balatro` 或 `ctrl+m` 打开菜单，弹窗标题是小写的 `balatro`。在 Home 上执行 `/balatro` 会直接新建一局，不打开菜单；Home 上按回车同样直接新建一局。菜单不是唯一的入口，也不另设 New、Continue、Help、Abandon 的快捷命令。
+- 在对局会话里，`/balatro` 或 `ctrl+m` 打开菜单，弹窗标题是小写的 `balatro`。Home 上按回车先选牌组和挑战等级，选定后才新建对局，见 5.2。在 Home 上执行 `/balatro` 会新建一局并进入它的对话页，不打开菜单，牌组弹窗叠在对局页上。菜单不是唯一的入口，也不另设 New、Continue、Help、Abandon 的快捷命令。
 - `↑↓` 选择，`enter` 确认，`esc` 关闭。有存档时光标默认在 Continue Run，否则在 New Run。
+- 没有存档的对局页上，牌组弹窗始终盖着（见 5.2），菜单打不开；下表「没有存档时」一列是设计上的约定，目前走不到。
 
 | 选项 | 有存档时 | 没有存档时 |
 |---|---|---|
 | Continue Run | 副标题 `Ante 1/8 · Round 1`，右侧是金钱。选盲注阶段打开盲注弹窗，开卡包阶段打开卡包弹窗，其余阶段只关掉菜单 | 隐藏 |
 | New Run | 副标题 `Choose a Deck and Stake to start`。先确认 `Starting a new run abandons your current progress.`（`start` / `cancel`），确认后进入 Select Deck | 直接进入 Select Deck |
 | Help | 副标题 `Rules, commands and controls`。打开说明对话框，`enter` 或 `esc` 关闭后回到菜单 | 同左 |
-| Abandon Run | 副标题 `Clear current save and reset`。确认 `Abandon this run? Your save will be deleted.`（`abandon` / `cancel`），确认后清空存档、回到未开始的状态，不写入对话流 | 隐藏 |
+| Abandon Run | 副标题 `Clear current save and reset`。确认 `Abandon this run? Your save will be deleted.`（`abandon` / `cancel`），确认后清空这一局的存档并回到 Home，不写入对话流；这一局留在对局列表里，之后打开它会重新弹出牌组选择 | 隐藏 |
 
 ### 5.2 选择牌组
 
 已确认：New Run 之后选择牌组，每个牌组可以选择挑战等级。
 
-已实现：列表对话框，标题 `Select Deck`，每个牌组下方显示效果，相邻牌组之间空一行。`enter` 进入挑战等级，`esc` 关闭弹窗。
+已实现：列表对话框，标题 `Select Deck`，每个牌组下方显示效果，相邻牌组之间空一行。`enter` 进入挑战等级。
+
+从 Home 开始（2026-12-11 确认）：Home 上按回车，Select Deck 叠在 Home 上打开，这时还没有新建对局。选定挑战等级后才新建对局、进入对话页，进去时已经开好局，盲注弹窗自动打开。中途退出只是关掉弹窗，停在 Home，不会留下没有对局的空会话。
+
+`esc` 之后回到打开它的地方，底部提示随之不同：
+
+| 从哪里打开 | `esc` 之后 | 底部提示 |
+|---|---|---|
+| Home 上按回车 | 关闭弹窗，停在 Home | `Close esc` |
+| 菜单的 New Run（当前对局有存档） | 回到菜单 | `Back esc` |
+| 没有存档的对局页 | 回到 Home | `Back esc` |
+
+按 `ctrl+c`、点击弹窗外的遮罩与 `esc` 相同。
+
+没有存档的对局页：旧数据里的空对局，或者在 Home 上输入文字回车、执行 `/balatro` 新建出来的对局，打开对话页时会自动弹出 Select Deck。在里面选定挑战等级就在这一局里开局；关掉弹窗就回到 Home。
 
 原版共 15 个牌组。「依赖」指效果牵涉的其他系统，决定哪些可以先做：
 
@@ -137,7 +156,7 @@
 
 已确认：每个牌组可以选择挑战等级。
 
-已实现：列表对话框，标题 `Select Stake`，每个等级下方显示自己的效果。`enter` 开始游戏，`esc` 关闭弹窗。英文沿用原版的叫法 Stake。
+已实现：列表对话框，标题 `Select Stake`，每个等级下方显示自己的效果，底部提示是 `Back esc` 和 `Select enter`。`enter` 开始游戏：从 Home 打开的是新建对局并进入对话页，从菜单打开的在当前对局里重开；对话流写 `New Run started — **Yellow Deck** · **White Stake**`，盲注弹窗自动打开。`esc` 回到 Select Deck，光标停在刚才选的牌组上。英文沿用原版的叫法 Stake。
 
 原版共 8 个等级，高等级会叠加之前所有等级的效果：
 
@@ -172,7 +191,7 @@ New Run started — **Yellow Deck** · **White Stake**
 ```markdown
 Ante 1/8 · Small Blind
 
-**Small Blind** · Ante 1/8 · Target: 300 · Sort: Rank (`Shift+Tab` to switch)
+**Small Blind** · Ante 1/8 · Target: 300 · Sort: Rank (`Ctrl+G` to switch)
 
 | # | Card | Chips | Effects |
 | :-: | :-: | :-: | :-- |
@@ -201,16 +220,17 @@ Markdown 元素的用法：
 
 - **排序（已确认）**：rank 从大到小；suit 按黑桃（♠ Spades）、红桃（♥ Hearts）、梅花（♣ Clubs）、方块（♦ Diamonds）分组，组内从大到小。排序方式记在存档里。
 - **写入时机**：出战、之后每次手牌变化（出牌或弃牌后的补抽、强化手牌），都在对话流末尾追加一条新气泡，旧气泡是快照。按快捷键切换排序时，只更新最新一条手牌气泡。
+- **排序提示**：气泡首行末尾是 `` (`Ctrl+G` to switch) ``。
 - **多效果展示（已确认）**：纵向表格每张牌占一行，`Effects` 列依次列出该牌的 Enhancement、Edition、Seal 和 Debuff，每项是「符号 + 名称」（`◆` 强化、`✦` Edition、`◉` Seal、`▽` debuff），用 `·` 分隔；没有效果时是 `—`。
 
 ### 5.5 快捷键
 
 | 快捷键 | 作用 | 生效条件 | 对应命令 |
 |---|---|---|---|
-| `shift+tab` | 在 rank 和 suit 排序间切换，原地更新最新一条手牌气泡，不弹提示 | 出牌阶段，手牌不为空，没有打开选牌面板，揭示动画不在播放 | 无（只是按键绑定，不进命令面板，也没有斜杠命令） |
+| `ctrl+g` | 在 rank 和 suit 排序间切换，原地更新最新一条手牌气泡，不弹提示；选牌面板打开时同样可用，光标按牌 id 跟到新位置。这是唯一的排序快捷键 | 出牌阶段，手牌不为空，揭示动画不在播放 | `balatro.sort`（只绑定按键，不进命令面板，也没有斜杠命令） |
 | `ctrl+m` | 打开 `/balatro` 菜单 | 平时输入时；弹窗等模式下不响应 | `/balatro` |
 
-平时按键行为不变（输入斜杠命令时 `tab` 照常补全）。选牌面板打开时 `tab` 和方向键用来移动光标，`shift+tab` 仍然是切换排序，见 6.2。
+平时按键行为不变（输入斜杠命令时 `tab` 照常补全）。选牌面板打开时 `tab` / `shift+tab`、方向键和 `j` / `k` 用来移动光标，见 6.2；面板关闭时 `shift+tab` 不做任何事。
 
 ### 5.6 花色配色
 
@@ -225,7 +245,7 @@ Markdown 元素的用法：
 
 - 游戏逻辑仍然输出纯 Markdown，着色由展示层完成：对话流用 `<markdown>` 的 `inlineHook`，过滤条件是 `colors.ts` 的 `GAME_COLORS_FILTER`，包含四种花色、四个效果符号、`Chips` / `Mult`、`$`、`:`、`/` 和对应的中文词（上限 16 条）；用户回显和输入框里的状态行走同一个 `colorizeText`。
 - 两种颜色都取主题自带的，浅色、深色、自定义主题都自动适配。牌组查看、选牌面板和首页提示里的花色也用这两种颜色。
-- 文字按原版语义着色：Ante、Hand / Sort 金色，金额金黄，Hands 蓝，Discards、Target 红，Score 白，`Shift+Tab` 提示蓝；牌型各有自己的颜色（见 6.5）。
+- 文字按原版语义着色：Ante、Hand / Sort 金色，金额金黄，Hands 蓝，Discards、Target 红，Score 白，`Ctrl+G` 提示蓝；牌型各有自己的颜色（见 6.5）。
 
 ## 6. 第二段：对局循环
 
@@ -385,15 +405,18 @@ Ante 中段，Small Blind 已打败、Big Blind 已跳过时，行不变，只�
 
   ○ A♠   ● A♥   ● K♦   ○ Q♣   ○ J♣   ○ 9♦   ○ 4♠   ○ 2♥
 
- ←/→ move · tab next · shift+tab sort · space toggle · enter play · ctrl+enter discard · esc cancel
+ ←/→ move · ctrl+g sort · space toggle · enter play · ctrl+enter discard · esc cancel
 ```
 
 弃牌面板的右侧是 `Discard Cards (1-5)`，预览只列牌型和基础 `Chips × Mult`；一张都没选时左侧显示 `Selected: 0/5 · Preview: —`。
 
+面板底部的提示行整行同色，只列方向键、`ctrl+g`（排序）、`space`、`enter`、`ctrl+enter`、`esc`；`tab` / `shift+tab` / `j` / `k` 作为默认导航键不列。
+
 | 按键 | 作用 |
 |---|---|
-| `←` `→` `↑` `↓`、`tab` | 移动光标，到头循环 |
-| `shift+tab` | 切换排序，与 5.5 的快捷键相同 |
+| `←` `↑`、`shift+tab`、`k` | 移动到上一张，到头循环 |
+| `→` `↓`、`tab`、`j` | 移动到下一张，到头循环 |
+| `ctrl+g` | 切换排序，与 5.5 的快捷键相同；已选不变，光标按牌 id 跟到新位置 |
 | `space` | 选中或取消光标所在的牌 |
 | `enter` | 出牌面板里出牌，弃牌面板里弃牌 |
 | `ctrl+enter` | 反过来，出牌面板里弃牌，弃牌面板里出牌 |
@@ -704,6 +727,7 @@ Run `/endless` to continue in Endless Mode · `/balatro` to start a new run.
 - 全屏牌组查看（`/deck`）：按花色分组，列出整副牌和每张牌所在的牌堆
 - 游玩时长：`/status` 里显示本局和累计的游玩时间，分钟向下取整；只在实际操作时计时（对局进行中、按键后 5 分钟内、窗口没有失焦）
 - 多语言：默认英文，`/settings` 可切到简体中文，见下文「多语言」
+- 开局入口：Home 上按回车先选牌组和挑战等级，选定后才新建对局并进入对话页；没有存档的对局页不会停在空白状态，Abandon Run 之后回到 Home，见 5.2
 
 ### 多语言
 
@@ -732,6 +756,7 @@ Run `/endless` to continue in Endless Mode · `/balatro` to start a new run.
 | P6 | **牌组补齐** | 15 / 16 | 缺 Challenge Deck（挑战模式专用，需先有挑战模式） |
 | — | **通关气泡的牌组与赌注** | 未修 | 第二行显示的是 id 而不是名称，见 7.6（2026-12-11 核对文档时发现） |
 | — | **Painted Deck 的规则** | 待确认 | 本项目是「+2 手牌、-1 小丑槽」，原版是「+2 手牌、+2 小丑槽」，见 5.2 |
+| — | **放弃后的对局标题** | 未修 | Abandon Run 之后这一局留在对局列表里，标题仍是旧的 `Balatro · 牌组 · Ante N`，看起来像还在进行中；标题只在对局有存档时才写（2026-12-11 做开局流程时发现） |
 
 ### 测试
 

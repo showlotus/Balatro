@@ -18,11 +18,13 @@ Everything runs on your machine. There is no model, API key, or remote service i
 </p>
 
 This is an early playable build. The run loop, economy, shop, Jokers, consumables, booster packs,
-and save system work; the card pool and some rule interactions are still being filled in.
+and save system work. The card pool is in place; of the original's eight stakes only White, Red,
+and Blue are implemented, the Challenge Deck is missing, and some rule interactions are still
+being filled in.
 
 ## Features
 
-- Nine decks and three stakes, with deck and stake effects applied to each run.
+- Fifteen decks and three stakes, with deck and stake effects applied to each run.
 - Small, Big, and Boss blinds, with skip Tags available on Small and Big blinds.
 - Poker hand evaluation with Chip × Mult scoring and animated settlement tables.
 - Jokers and Tarot / Planet / Spectral consumables, including reorder, use, and sell actions.
@@ -30,6 +32,7 @@ and save system work; the card pool and some rule interactions are still being f
 - Per-session saves: one run per session, restored when you return to that session.
 - Global session list, independent of the directory you start from.
 - Theme-aware hand colors on the prompt border and sidebar hand-level dots.
+- English and Simplified Chinese interfaces, switched at runtime from `/settings`.
 - Command-only play: game actions are local slash commands and never sent to a model.
 
 > The game is inspired by **Balatro**. This is an unofficial fan project and is not affiliated
@@ -51,35 +54,40 @@ npm install -g @showlotus/balatro
 balatro
 ```
 
-Press `Enter` on the home screen to start a new run, then pick a deck and a stake. The `/balatro`
-command opens the game menu at any time.
+Press `Enter` on the home screen, then pick a deck and a stake. The run starts in a new session
+once the stake is chosen, so backing out leaves no empty session behind. Inside a run, the
+`/balatro` command opens the game menu.
 
 ### Commands
 
 | Command | Available | Action |
 | --- | --- | --- |
-| `/balatro` | Any time | Open the game menu: New Game, Continue, Help, Abandon |
+| `/balatro` | Any time | Open the game menu: Continue Run, New Run, Help, Abandon Run. On the home screen it starts a new game instead |
 | `/play` | Playing | Open the card selector to play 1–5 cards |
 | `/discard` | Playing | Open the card selector to discard 1–5 cards |
-| `/blinds` | Active run | View the blinds for the current Ante |
+| `/blinds` | Active run, before the run ends | View the blinds for the current Ante; select or skip while choosing a blind |
 | `/buy` | Shop | Open the item selector |
 | `/reroll` | Shop | Reroll the shop |
 | `/next` | Shop / Blind select | Leave the shop, or reopen the blind dialog while choosing |
-| `/jokers` | Active run, with at least one Joker | Reorder or sell Jokers |
-| `/consumables` | Active run, with at least one consumable | Use or sell consumables |
-| `/status` | Active run | View deck, stake, Ante, money, remaining cards, and vouchers |
+| `/jokers` | Active run before Game Over, with at least one Joker | Reorder or sell Jokers |
+| `/consumables` | Active run before Game Over, with at least one consumable | Use or sell consumables |
+| `/status` | Active run | View deck and stake, Ante and round, score, money, hands and discards, remaining deck cards, and play time |
+| `/deck` | Active run | View every card in the deck, grouped by suit |
 | `/endless` | Victory | Carry the won run into Endless Mode |
 
 Commands that cannot act in the current state are hidden from slash completion and the command palette, so only usable entries are offered.
 
 ### Controls
 
-- `Enter` confirms the focused item or starts a new game.
-- `Shift+Tab` toggles hand sorting between rank and suit.
-- In the card selector: `←` / `→` move, `Tab` jumps to the next card, `Space` toggles a card,
-  `Enter` confirms the primary action, `Ctrl+Enter` performs the alternate action, and `Esc`
-  cancels. The footer always shows the exact keys for the current mode.
-- Dialogs use arrow keys to move, `Enter` to confirm, and `Esc` to close.
+- `Enter` confirms the focused item, or opens the deck picker on the home screen.
+- `Ctrl+G` toggles hand sorting between rank and suit.
+- In the card selector: `Tab` / `Shift+Tab`, `j` / `k`, and the arrow keys move between cards,
+  `Space` toggles a card, `Enter` confirms the primary action, `Ctrl+Enter` performs the
+  alternate action, and `Esc` cancels. The footer shows the remaining keys for the current mode.
+- Dialogs use arrow keys to move, `Enter` to confirm, and `Esc` to go back one screen: the deck
+  and stake pickers return to the previous screen, other dialogs close.
+- `Ctrl+N` switches to another game, `Ctrl+O` opens a recent game, and `Ctrl+P` opens the command
+  palette; inside a run, `Ctrl+M` opens the game menu and `Ctrl+R` renames the game.
 
 ## Saves and data
 
