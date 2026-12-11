@@ -6,6 +6,8 @@ export type SortMode = "rank" | "suit"
 
 export type GamePhase = "idle" | "blinds" | "playing" | "shop" | "pack" | "victory" | "gameover"
 
+export type NewRunChoice = { deckId: string; stakeId: string }
+
 /**
  * A single visual effect line on a playing card. `type` drives the symbol and
  * color in tables, `short` keeps a table cell compact, `label` is the long form.

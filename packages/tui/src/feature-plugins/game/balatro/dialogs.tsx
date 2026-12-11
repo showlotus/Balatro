@@ -14,6 +14,7 @@ import { moneyColor } from "./colors"
 import { formatEffectTag, formatNumber, itemDescription, itemName } from "./formatter"
 import { formatPlaytime, sessionPlaytime, totalPlaytime } from "./playtime"
 import { balatroStore, cardLabel, jokerStatus } from "./store"
+import type { NewRunChoice } from "./types"
 
 function wrapLine(text: string, maxWidth: number): string[] {
   const width = Math.max(16, maxWidth)
@@ -82,13 +83,31 @@ export function createBalatroDialogs(context: Plugin.Context) {
     context.ui.dialog.show(() => <MenuDialog />)
   }
 
-  function openDeckSelect() {
-    context.ui.dialog.show(() => <DeckDialog />)
+  function openDeckSelect(start?: (run: NewRunChoice) => void, deckId?: string) {
+    let picked = false
+    context.ui.dialog.show(
+      () => <DeckDialog start={start} current={deckId} onPick={() => (picked = true)} />,
+      start
+        ? undefined
+        : () => {
+            if (picked) return
+            queueMicrotask(() => {
+              if (balatroStore.state.hasSave) openMenu()
+              else context.ui.router.navigate({ type: "home" })
+            })
+          },
+    )
     context.ui.dialog.set({ size: "large" })
   }
 
-  function openStakeSelect(deckId: string) {
-    context.ui.dialog.show(() => <StakeDialog deckId={deckId} />)
+  function openStakeSelect(deckId: string, start?: (run: NewRunChoice) => void) {
+    let picked = false
+    context.ui.dialog.show(
+      () => <StakeDialog deckId={deckId} start={start} onPick={() => (picked = true)} />,
+      () => {
+        if (!picked) queueMicrotask(() => openDeckSelect(start, deckId))
+      },
+    )
     context.ui.dialog.set({ size: "large" })
   }
 
@@ -227,6 +246,7 @@ export function createBalatroDialogs(context: Plugin.Context) {
                 if (ok) {
                   balatroStore.abandonRun()
                   context.ui.dialog.clear()
+                  context.ui.router.navigate({ type: "home" })
                 } else {
                   openMenu()
                 }
@@ -250,7 +270,7 @@ export function createBalatroDialogs(context: Plugin.Context) {
     )
   }
 
-  function DeckDialog() {
+  function DeckDialog(props: { start?: (run: NewRunChoice) => void; current?: string; onPick: () => void }) {
     const detailWidth = useDetailWidth("large")
     const options = createMemo<DialogSelectOption<string>[]>(() => {
       const width = detailWidth()
@@ -258,23 +278,27 @@ export function createBalatroDialogs(context: Plugin.Context) {
         title: t(deck.name),
         value: deck.id,
         details: [...wrapDetails([t(deck.description)], width), ...(index < DECKS.length - 1 ? [""] : [])],
-        onSelect: () => openStakeSelect(deck.id),
+        onSelect: () => {
+          props.onPick()
+          openStakeSelect(deck.id, props.start)
+        },
       }))
     })
     return (
       <DialogSelect
         title={t("Select Deck")}
         options={options()}
+        current={props.current}
         renderFilter={false}
         footerHints={[
-          { title: t("Close"), label: "esc", side: "left", group: "secondary" },
+          { title: props.start ? t("Close") : t("Back"), label: "esc", side: "left", group: "secondary" },
           { title: t("Select"), label: "enter", side: "right", group: "primary" },
         ]}
       />
     )
   }
 
-  function StakeDialog(props: { deckId: string }) {
+  function StakeDialog(props: { deckId: string; start?: (run: NewRunChoice) => void; onPick: () => void }) {
     const detailWidth = useDetailWidth("large")
     const options = createMemo<DialogSelectOption<string>[]>(() => {
       const width = detailWidth()
@@ -283,6 +307,11 @@ export function createBalatroDialogs(context: Plugin.Context) {
         value: stake.id,
         details: [...wrapDetails([t(stake.description)], width), ...(index < STAKES.length - 1 ? [""] : [])],
         onSelect: () => {
+          props.onPick()
+          if (props.start) {
+            props.start({ deckId: props.deckId, stakeId: stake.id })
+            return
+          }
           balatroStore.startNewRun(props.deckId, stake.id)
           openBlinds()
         },
@@ -294,7 +323,7 @@ export function createBalatroDialogs(context: Plugin.Context) {
         options={options()}
         renderFilter={false}
         footerHints={[
-          { title: t("Close"), label: "esc", side: "left", group: "secondary" },
+          { title: t("Back"), label: "esc", side: "left", group: "secondary" },
           { title: t("Select"), label: "enter", side: "right", group: "primary" },
         ]}
       />

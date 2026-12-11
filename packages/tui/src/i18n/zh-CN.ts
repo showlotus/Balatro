@@ -177,6 +177,7 @@ export const messages: Record<string, string> = {
   "Abandon this run? Your save will be deleted.": "放弃这局？存档将被删除。",
   "abandon": "放弃",
   "Close": "关闭",
+  "Back": "返回",
   "Select": "选择",
   "Select Deck": "选择牌组",
   "Select Stake": "选择赌注",

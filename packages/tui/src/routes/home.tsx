@@ -17,6 +17,8 @@ import { useTheme } from "../context/theme"
 import { useUpdateNotification } from "../context/update-notification"
 import { useExit } from "../context/exit"
 import { FadeInText } from "../component/fade-in-text"
+import { openBalatroNewRun, stageBalatroRun } from "../feature-plugins/game"
+import type { NewRunChoice } from "../feature-plugins/game/balatro/types"
 
 export function Home() {
   const route = useRouteData("home")
@@ -37,12 +39,13 @@ export function Home() {
   const forms = createMemo(() => data.session.form.list("global", currentLocation()) ?? [])
   let sent = false
 
-  const startGame = () => {
+  const startGame = async (run: NewRunChoice) => {
     const target = route.location ?? data.location.default()
     const agent = local.agent.list().some((entry) => entry.id === "balatro") ? "balatro" : undefined
     const created = data.session.create({ location: target, ...(agent ? { agent } : {}) })
+    await created.request.catch(() => undefined)
+    stageBalatroRun(created.id, run)
     nav.navigate({ type: "session", sessionID: created.id })
-    return true
   }
 
   // Track only the route location and (when absent) the default location; location.set
@@ -109,7 +112,15 @@ export function Home() {
         <box height={1} flexShrink={0} />
         <UpdateNotification width={logoWidth()} />
         <box width="100%" maxWidth={75} zIndex={1000} paddingTop={1} flexShrink={0} position="relative">
-          <Prompt ref={bind} disabled={forms().length > 0} onEmptySubmit={startGame} rail={randomRail} />
+          <Prompt
+            ref={bind}
+            disabled={forms().length > 0}
+            onEmptySubmit={() => {
+              openBalatroNewRun(startGame)
+              return true
+            }}
+            rail={randomRail}
+          />
         </box>
         <box flexGrow={1} minHeight={0} />
       </box>

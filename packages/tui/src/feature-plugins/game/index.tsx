@@ -26,7 +26,7 @@ import { BalatroSidebar } from "./balatro/sidebar"
 import { BalatroPromptInfo, BalatroStatusBar } from "./balatro/status-bar"
 import { DECKS } from "./balatro/data"
 import { balatroStore, createInitialSave, parseIndices } from "./balatro/store"
-import type { BalatroSave } from "./balatro/types"
+import type { BalatroSave, NewRunChoice } from "./balatro/types"
 
 export const BALATRO_AGENT_ID = "balatro"
 const BALATRO_ALLOWED_COMMANDS = new Set([
@@ -137,6 +137,23 @@ export function openBalatroPack() {
   activeDialogs?.openPack()
 }
 
+let stagedRun: { sessionID: string; run: NewRunChoice } | undefined
+
+export function openBalatroNewRun(start: (run: NewRunChoice) => void) {
+  activeDialogs?.openDeckSelect(start)
+}
+
+export function stageBalatroRun(sessionID: string, run: NewRunChoice) {
+  stagedRun = { sessionID, run }
+}
+
+function takeStagedRun(sessionID: string) {
+  if (stagedRun?.sessionID !== sessionID) return undefined
+  const run = stagedRun.run
+  stagedRun = undefined
+  return run
+}
+
 type SessionRecord = {
   version: number
   sessionID: string
@@ -170,7 +187,11 @@ function BalatroSessionState(props: { context: Plugin.Context; sessionID: string
     setActiveSessionID(sessionID)
     attachPlaytime(sessionID)
     hydrating = false
-    if (!run.hasSave) queueMicrotask(() => activeDialogs?.openDeckSelect())
+    const staged = takeStagedRun(sessionID)
+    if (staged) {
+      balatroStore.startNewRun(staged.deckId, staged.stakeId)
+      queueMicrotask(() => activeDialogs?.openBlinds())
+    } else if (!run.hasSave) queueMicrotask(() => activeDialogs?.openDeckSelect())
     else if (run.phase === "blinds") queueMicrotask(() => activeDialogs?.openBlinds())
     else if (run.phase === "pack") queueMicrotask(() => activeDialogs?.openPack())
   })
