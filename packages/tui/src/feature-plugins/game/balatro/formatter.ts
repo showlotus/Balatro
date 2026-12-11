@@ -103,7 +103,7 @@ export function formatHandMessage(
   const sortLabel = state.sortMode === "rank" ? "Rank" : "Suit"
   const lines: string[] = []
   lines.push(
-    t("**{{blind}}** · Ante {{ante}}/{{max}} · Target: {{target}} · Sort: {{sort}} (`Shift+Tab` to switch)", {
+    t("**{{blind}}** · Ante {{ante}}/{{max}} · Target: {{target}} · Sort: {{sort}} (`Ctrl+G` to switch)", {
       blind: t(blind?.name ?? "Blind"),
       ante: state.ante,
       max: state.maxAnte,

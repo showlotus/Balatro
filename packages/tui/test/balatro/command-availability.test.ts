@@ -144,10 +144,10 @@ describe("timing gates", () => {
     expect(canRunCommand("balatro.blinds", state)).toBe(true)
   })
 
-  test("sort needs a live hand, no card selector and no animation", () => {
+  test("sort needs a blind in progress and no animation", () => {
     const base = ready({ phase: "playing", hand: [{ id: "c" } as never] })
     expect(canRunCommand("balatro.sort", base)).toBe(true)
-    expect(canRunCommand("balatro.sort", { ...base, cardSelect: { mode: "play", selectedIds: [], cursor: 0 } })).toBe(false)
+    expect(canRunCommand("balatro.sort", { ...base, cardSelect: { mode: "play", selectedIds: [], cursor: 0 } })).toBe(true)
     expect(canRunCommand("balatro.sort", { ...base, animating: true })).toBe(false)
     expect(canRunCommand("balatro.sort", { ...base, phase: "shop" })).toBe(false)
   })

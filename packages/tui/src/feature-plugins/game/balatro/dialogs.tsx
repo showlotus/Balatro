@@ -158,7 +158,7 @@ export function createBalatroDialogs(context: Plugin.Context) {
       t("          Boss Blinds cannot be skipped."),
       t("Score     Chips × Mult. Clear the Target to earn cash and open the Shop."),
       t("Cards     /play and /discard take 1-5 cards; run them alone for a panel."),
-      t("          Shift+Tab switches hand sorting."),
+      t("          Ctrl+G switches hand sorting."),
       t("Shop      /buy, /reroll and /next. Open booster packs from the Shop table."),
       t("Jokers    /jokers to reorder or sell."),
       t("Items     /consumables to use or sell."),

@@ -153,13 +153,9 @@ export function BalatroCardSelectPanel(props: { onOpenedPack?: () => void }) {
       { bind: "up", title: t("Previous card"), group: "Balatro", run: () => balatroStore.moveCardSelectCursor(-1) },
       { bind: "down", title: t("Next card"), group: "Balatro", run: () => balatroStore.moveCardSelectCursor(1) },
       { bind: "tab", title: t("Next card"), group: "Balatro", run: () => balatroStore.moveCardSelectCursor(1) },
-      {
-        bind: "shift+tab",
-        title: t("Toggle sort"),
-        group: "Balatro",
-        enabled: () => sel()?.mode === "play" || sel()?.mode === "discard",
-        run: () => balatroStore.toggleSortMode(),
-      },
+      { bind: "shift+tab", title: t("Previous card"), group: "Balatro", run: () => balatroStore.moveCardSelectCursor(-1) },
+      { bind: "j", title: t("Next card"), group: "Balatro", run: () => balatroStore.moveCardSelectCursor(1) },
+      { bind: "k", title: t("Previous card"), group: "Balatro", run: () => balatroStore.moveCardSelectCursor(-1) },
       {
         bind: "space",
         title: t("Toggle card"),
@@ -252,18 +248,14 @@ export function BalatroCardSelectPanel(props: { onOpenedPack?: () => void }) {
           <text fg={theme.text.muted}>
             <Show
               when={!buying()}
-              fallback={t("←/→ move · tab next · space toggle · enter buy · esc cancel")}
+              fallback={t("←/→ move · space toggle · enter buy · esc cancel")}
             >
               {current().mode === "consume" ? (
-                t("←/→ move · tab next · space toggle · enter confirm · esc cancel")
+                t("←/→ move · space toggle · enter confirm · esc cancel")
+              ) : current().mode === "play" ? (
+                t("←/→ move · ctrl+g sort · space toggle · enter play · ctrl+enter discard · esc cancel")
               ) : (
-                <>
-                  {t("←/→ move · tab next · ")}
-                  <span style={{ fg: theme.text.feedback.info.base }}>shift+tab</span>
-                  {current().mode === "play"
-                    ? t(" sort · space toggle · enter play · ctrl+enter discard · esc cancel")
-                    : t(" sort · space toggle · enter discard · ctrl+enter play · esc cancel")}
-                </>
+                t("←/→ move · ctrl+g sort · space toggle · enter discard · ctrl+enter play · esc cancel")
               )}
             </Show>
           </text>

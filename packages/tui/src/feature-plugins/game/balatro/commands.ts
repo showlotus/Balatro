@@ -39,7 +39,7 @@ export function canRunCommand(id: string, state: BalatroState): boolean {
     case "balatro.endless":
       return state.phase === "victory"
     case "balatro.sort":
-      return state.phase === "playing" && !state.cardSelect && !state.animating
+      return inBlind
     default:
       return true
   }
