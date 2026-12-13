@@ -42,7 +42,7 @@ export const GAME_COLORS_FILTER = [
 ]
 
 const TOKEN =
-  /([◆✦◉▽] [A-Za-z0-9 .$+×\u4e00-\u9fff]+|(?:[0-9JQKA]+)?[♠♥♦♣]|\+\d[\d,]* (?:Chips|筹码)|(?:Chips|筹码) \d[\d,]*|\+\d[\d,]* (?:Mult|倍率)|(?:Mult|倍率) \d[\d,]*|X\d[\d,]*(?:\.\d+)? (?:Mult|倍率)|[+-]?\$[\d,]+|= \+[\d,]+(?:\.\d+)?[KMBTQ]?|(?:Score|得分): [\d,]+(?:\.\d+)?[KMBTQ]?|\/[\d,]+(?:\.\d+)?[KMBTQ]?|(?:Target|目标): [\d,]+(?:\.\d+)?[KMBTQ]?|(?:Ante|底注) \d+\/\d+|(?:Hands|出牌): \d+\/\d+|(?:Discards|弃牌): \d+\/\d+|(?:Hand|手牌): \d+\/\d+|Sort: (?:Rank|Suit)|排序: (?:点数|花色)|Shift\+Tab|Ctrl\+G)/g
+  /([◆✦◉▽] [A-Za-z0-9 .$+×\u4e00-\u9fff]+|(?:[0-9JQKA]+)?[♠♥♦♣]|\+\d[\d,]* (?:Chips|筹码)|(?:Chips|筹码) \d[\d,]*|\+\d[\d,]* (?:Mult|倍率)|(?:Mult|倍率) \d[\d,]*|X\d[\d,]*(?:\.\d+)? (?:Mult|倍率)|[+-]?\$-?[\d,]+|= \+[\d,]+(?:\.\d+)?[KMBTQ]?|(?:Score|得分): [\d,]+(?:\.\d+)?[KMBTQ]?|\/[\d,]+(?:\.\d+)?[KMBTQ]?|(?:Target|目标): [\d,]+(?:\.\d+)?[KMBTQ]?|(?:Ante|底注) \d+\/\d+|(?:Hands|出牌): \d+\/\d+|(?:Discards|弃牌): \d+\/\d+|(?:Hand|手牌): \d+\/\d+|Sort: (?:Rank|Suit)|排序: (?:点数|花色)|Shift\+Tab|Ctrl\+G)/g
 const SUIT = /[♠♥♦♣]/
 const RED_SUITS = new Set(["♥", "♦"])
 const SCORE_PREFIX = /^(?:Score|得分): /

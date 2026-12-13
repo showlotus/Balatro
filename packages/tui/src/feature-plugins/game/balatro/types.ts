@@ -156,6 +156,7 @@ export type JokerEffect =
   // Shop and Boss utilities.
   | { kind: "free-planets" }
   | { kind: "one-free-reroll" }
+  | { kind: "debt-limit"; amount: number }
   | { kind: "disable-boss" }
   | { kind: "disable-boss-on-sell" }
   | { kind: "create-tag-on-sell"; tag: string }
@@ -508,6 +509,8 @@ export interface BalatroState {
   maxHands: number
   discardsLeft: number
   maxDiscards: number
+  roundHands?: number
+  roundDiscards?: number
   handSize: number
   jokerSlots: number
   consumableSlots: number

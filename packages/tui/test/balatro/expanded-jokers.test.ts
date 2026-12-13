@@ -236,7 +236,7 @@ describe("Boss Blind pool", () => {
     state.currentBlindIndex = 2
     balatroStore.restore(state)
     await balatroStore.selectCurrentBlind()
-    expect(balatroStore.state.handSize).toBe(3)
+    expect(balatroStore.state.hand.length).toBe(3)
   })
 
   test("The Ox zeroes money when the most played hand is replayed", async () => {

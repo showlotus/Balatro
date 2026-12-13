@@ -8,7 +8,7 @@ import { t } from "../../../i18n"
 import { gameColors, moneyColor } from "./colors"
 import { formatNumber } from "./formatter"
 import { activeSessionID } from "./session"
-import { balatroStore, cardLabel, parseIndices } from "./store"
+import { balatroStore, cardLabel, limits, parseIndices } from "./store"
 
 const SELECTION_COMMANDS: Record<string, "play" | "discard"> = {
   play: "play",
@@ -104,12 +104,12 @@ export function BalatroStatusBar(props: { sessionID?: string }) {
         : t("None")
     const jokers = t("Jokers ({{count}}/{{max}}): {{names}}", {
       count: state.jokers.length,
-      max: state.jokerSlots,
+      max: limits().jokerSlots,
       names: jokerNames,
     })
     const consumables = t("Consumables ({{count}}/{{max}}): {{names}}", {
       count: state.consumables.length,
-      max: state.consumableSlots,
+      max: limits().consumableSlots,
       names: consumableNames,
     })
     return `${jokers}  |  ${consumables}`
@@ -180,7 +180,7 @@ export function BalatroPromptInfo() {
         text: t("Discard {{cards}} · {{left}}/{{max}} left", {
           cards,
           left: state.discardsLeft - 1,
-          max: state.maxDiscards,
+          max: limits().roundDiscards,
         }),
         error: false,
       }
@@ -204,9 +204,9 @@ export function BalatroPromptInfo() {
     const stats = {
       ante,
       handsLeft: state.handsLeft,
-      maxHands: state.maxHands,
+      maxHands: limits().roundHands,
       discardsLeft: state.discardsLeft,
-      maxDiscards: state.maxDiscards,
+      maxDiscards: limits().roundDiscards,
       score: formatNumber(state.score),
       target: formatNumber(state.targetScore),
       money: state.money,

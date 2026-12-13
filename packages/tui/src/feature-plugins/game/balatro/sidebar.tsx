@@ -6,7 +6,7 @@ import { Locale } from "../../../util/locale"
 import { stringWidth } from "../../../util/string-width"
 import { handColor, moneyColor } from "./colors"
 import { activeSessionID } from "./session"
-import { balatroStore, jokerStatus } from "./store"
+import { balatroStore, jokerStatus, limits } from "./store"
 
 /**
  * Columns the Poker Hands block can draw in: the sidebar is 46 wide with 2
@@ -70,7 +70,7 @@ export function BalatroSidebar(props: { sessionID: string }) {
             <text fg={theme.text.base}>
               {`${openJokers() ? "-" : "+"} ${t("Jokers · {{count}}/{{max}}", {
                 count: state.jokers.length,
-                max: state.jokerSlots,
+                max: limits().jokerSlots,
               })}`}
             </text>
           </box>
@@ -111,7 +111,7 @@ export function BalatroSidebar(props: { sessionID: string }) {
             <text fg={theme.text.base}>
               {`${openItems() ? "-" : "+"} ${t("Consumables · {{count}}/{{max}}", {
                 count: state.consumables.length,
-                max: state.consumableSlots,
+                max: limits().consumableSlots,
               })}`}
             </text>
           </box>

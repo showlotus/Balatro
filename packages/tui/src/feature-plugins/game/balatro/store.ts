@@ -1,4 +1,4 @@
-import { createEffect } from "solid-js"
+import { createEffect, createMemo } from "solid-js"
 import { createStore, produce } from "solid-js/store"
 import { t } from "../../../i18n"
 import {
@@ -22,7 +22,9 @@ import {
   syncCardEffects,
   VOUCHER_POOL,
 } from "./data"
+import { bossSuppressed, resolveLimits, slotEffect } from "./limits"
 import {
+  canSpend,
   effectivePrice,
   formatBlindDefeated,
   formatDiscardResult,
@@ -72,22 +74,14 @@ function sortCards(cards: PlayingCard[], mode: SortMode): PlayingCard[] {
 const FACE_RANKS = new Set(["J", "Q", "K"])
 
 /** Resolves a Joker's effect, following Blueprint / Brainstorm copies. */
-export function resolvedEffect(joker: JokerCard, index: number): JokerEffect | undefined {
-  let effect = joker.effect
-  for (let guard = 0; effect && (effect.kind === "copy-left" || effect.kind === "copy-right") && guard < 8; guard++) {
-    const targetIndex = effect.kind === "copy-left" ? index - 1 : index + 1
-    const target = state.jokers[targetIndex]
-    if (!target) return undefined
-    effect = target.effect
-    index = targetIndex
-  }
-  return effect
+export function resolvedEffect(index: number): JokerEffect | undefined {
+  return slotEffect(state.jokers, index)
 }
 
 /** Every rule-granting effect currently in play, copies included. */
 function currentEffects(): JokerEffect[] {
   return state.jokers
-    .map((joker, index) => resolvedEffect(joker, index))
+    .map((_, index) => resolvedEffect(index))
     .filter((effect): effect is JokerEffect => effect !== undefined)
 }
 
@@ -168,6 +162,8 @@ function createInitialState(): BalatroState {
     maxHands: 4,
     discardsLeft: 3,
     maxDiscards: 3,
+    roundHands: undefined,
+    roundDiscards: undefined,
     handSize: 8,
     jokerSlots: 5,
     consumableSlots: 2,
@@ -578,47 +574,10 @@ function streamMessages(input: {
   })
 }
 
-/** Hand size after passive Jokers like Juggler, Stuntman and Turtle Bean. */
-export function handLimit(draft: BalatroState = state): number {
-  let size = draft.handSize
-  let jokerSlots = draft.jokerSlots
-  for (const joker of draft.jokers) {
-    const effect = joker.effect
-    if (!effect) continue
-    switch (effect.kind) {
-      case "hand-size":
-        size += effect.amount
-        break
-      case "stat-mods":
-        if (effect.handSize) size += effect.handSize
-        if (effect.jokerSlots) jokerSlots += effect.jokerSlots
-        break
-      case "hand-size-decay":
-        size += joker.scaling ?? effect.start
-        break
-    }
-  }
-  return Math.max(1, size)
-}
-
-/** Hands and discards per round after passive Jokers like Troubadour. */
-function roundLimits(draft: BalatroState): { hands: number; discards: number } {
-  let hands = draft.maxHands
-  let discards = draft.maxDiscards
-  for (const joker of draft.jokers) {
-    const effect = joker.effect
-    if (!effect) continue
-    if (effect.kind === "discards-per-round") discards += effect.amount
-    if (effect.kind === "stat-mods") {
-      if (effect.hands) hands += effect.hands
-      if (effect.discards) discards += effect.discards
-    }
-  }
-  return { hands: Math.max(1, hands), discards: Math.max(0, discards) }
-}
+export const limits = createMemo(() => resolveLimits(state))
 
 function drawUpToHandSize(draft: BalatroState) {
-  const needed = Math.max(0, handLimit(draft) - draft.hand.length)
+  const needed = Math.max(0, resolveLimits(draft).handSize - draft.hand.length)
   if (needed === 0) return []
   const drawn = draft.deckRemaining.splice(0, needed)
   draft.hand = sortCards([...draft.hand, ...drawn], draft.sortMode)
@@ -743,11 +702,7 @@ function runJokerHooks(draft: BalatroState, on: JokerHook["on"], context?: HookC
       switch (hook.kind) {
         case "gain-hands":
           draft.handsLeft += hook.amount
-          draft.maxHands += hook.amount
-          if (hook.loseDiscards) {
-            draft.discardsLeft = 0
-            draft.maxDiscards = 0
-          }
+          if (hook.loseDiscards) draft.discardsLeft = 0
           logs.push(t(
             "{{name}}: +{{amount}} hand{{lost}}",
             { name: t(joker.name), amount: hook.amount, lost: hook.loseDiscards ? t(", discards lost") : "" },
@@ -756,7 +711,7 @@ function runJokerHooks(draft: BalatroState, on: JokerHook["on"], context?: HookC
         case "create-joker": {
           let created = 0
           for (let i = 0; i < hook.count; i++) {
-            if (draft.jokers.length >= draft.jokerSlots) break
+            if (draft.jokers.length >= resolveLimits(draft).jokerSlots) break
             const pick = JOKER_POOL[Math.floor(Math.random() * JOKER_POOL.length)]!
             draft.jokers.push({
               id: `j-hook-${Date.now()}-${i}`,
@@ -776,7 +731,7 @@ function runJokerHooks(draft: BalatroState, on: JokerHook["on"], context?: HookC
           break
         }
         case "create-tarot": {
-          if (draft.consumables.length >= draft.consumableSlots) break
+          if (draft.consumables.length >= resolveLimits(draft).consumableSlots) break
           const pool = CONSUMABLE_POOL.filter((item) => item.kind === "Tarot")
           const pick = pool[Math.floor(Math.random() * pool.length)]
           if (!pick) break
@@ -894,7 +849,7 @@ function runJokerHooks(draft: BalatroState, on: JokerHook["on"], context?: HookC
         case "chance-tarot": {
           const odds = doubledOdds(hook.odds)
           if (Math.random() >= 1 / odds) break
-          if (draft.consumables.length >= draft.consumableSlots) break
+          if (draft.consumables.length >= resolveLimits(draft).consumableSlots) break
           const pool = CONSUMABLE_POOL.filter((item) => item.kind === "Tarot")
           const pick = pool[Math.floor(Math.random() * pool.length)]
           if (!pick) break
@@ -918,7 +873,7 @@ function runJokerHooks(draft: BalatroState, on: JokerHook["on"], context?: HookC
         }
         case "create-spectral-if-straight-flush": {
           if (context?.handName !== "Straight Flush") break
-          if (draft.consumables.length >= draft.consumableSlots) break
+          if (draft.consumables.length >= resolveLimits(draft).consumableSlots) break
           const pool = CONSUMABLE_POOL.filter((item) => item.kind === "Spectral")
           const pick = pool[Math.floor(Math.random() * pool.length)]
           if (!pick) break
@@ -947,7 +902,7 @@ function runJokerHooks(draft: BalatroState, on: JokerHook["on"], context?: HookC
           break
         }
         case "copy-self": {
-          if (draft.jokers.length >= draft.jokerSlots) break
+          if (draft.jokers.length >= resolveLimits(draft).jokerSlots) break
           draft.jokers.push({ ...joker, id: `${joker.id}-copy-${Date.now()}` })
           logs.push(t("{{name}}: duplicated", { name: t(joker.name) }))
           break
@@ -1546,6 +1501,8 @@ function describeEffect(effect: JokerEffect, count = 1): string {
       return t("Planet cards are free")
     case "one-free-reroll":
       return t("1 free reroll per shop")
+    case "debt-limit":
+      return t("Go up to -$20 in debt")
     case "disable-boss":
       return t("disables Boss effects")
     case "disable-boss-on-sell":
@@ -1578,7 +1535,7 @@ function perCardJokerBonus(card: PlayingCard, rules: HandRules) {
   let mult = 0
   const sources: string[] = []
   for (const [index, joker] of state.jokers.entries()) {
-    const effect = resolvedEffect(joker, index)
+    const effect = resolvedEffect(index)
     if (!effect) continue
     let c = 0
     let m = 0
@@ -1647,7 +1604,7 @@ function scorePlayed(played: PlayingCard[], heldCards: PlayingCard[] = [], boss?
   const pending: PlayCardChanges = { chips: new Map(), enhancements: new Map() }
 
   // Retrigger sources gathered once so every played card can consult them.
-  const effects = state.jokers.map((joker, index) => ({ joker, effect: resolvedEffect(joker, index) }))
+  const effects = state.jokers.map((joker, index) => ({ joker, effect: resolvedEffect(index) }))
   const retriggers = (card: PlayingCard, index: number): number => {
     let extra = 0
     for (const { effect } of effects) {
@@ -1781,7 +1738,7 @@ function scorePlayed(played: PlayingCard[], heldCards: PlayingCard[] = [], boss?
   const disabled = bossDisabledJoker(boss)
   for (const [jokerIndex, joker] of state.jokers.entries()) {
     if (disabled && joker.id === disabled.id) continue
-    const effect = resolvedEffect(joker, jokerIndex)
+    const effect = resolvedEffect(jokerIndex)
     if (!effect) continue
     const source = effect === joker.effect ? joker : state.jokers.find((item) => item.effect === effect) ?? joker
     if (joker.perishable && (joker.roundsHeld ?? 0) >= 5) continue
@@ -1827,7 +1784,7 @@ function scorePlayed(played: PlayingCard[], heldCards: PlayingCard[] = [], boss?
         addMult = effect.perJoker * state.jokers.length
         break
       case "empty-slots-mult": {
-        const empty = Math.max(0, state.jokerSlots - state.jokers.length)
+        const empty = Math.max(0, resolveLimits(state).jokerSlots - state.jokers.length)
         addMult = effect.value * empty
         break
       }
@@ -2059,6 +2016,7 @@ function scorePlayed(played: PlayingCard[], heldCards: PlayingCard[] = [], boss?
       case "xmult-played-rank":
       case "free-planets":
       case "one-free-reroll":
+      case "debt-limit":
       case "disable-boss":
       case "disable-boss-on-sell":
       case "create-tag-on-sell":
@@ -2224,12 +2182,6 @@ function isForcedSelect(): boolean {
   return blind.effect?.kind === "forced-select" && state.phase === "playing"
 }
 
-/** Boss Blinds stop working when Chicot is held or Luchador was sold. */
-function bossSuppressed(draft: BalatroState): boolean {
-  if (draft.bossDisabled) return true
-  return draft.jokers.some((joker) => joker.effect?.kind === "disable-boss")
-}
-
 /** Hologram grows every time a playing card joins the run's deck. */
 function growOnCardAdded(draft: BalatroState) {
   for (const joker of draft.jokers) {
@@ -2254,7 +2206,7 @@ function applyJokerScoringEvents(
     if (!effect) continue
     switch (effect.kind) {
       case "chance-tarot-rank": {
-        if (draft.consumables.length >= draft.consumableSlots) break
+        if (draft.consumables.length >= resolveLimits(draft).consumableSlots) break
         const count = played.filter((card) => card.rank === effect.rank).length
         const odds = doubledOdds(effect.odds)
         let rolled = 0
@@ -2262,7 +2214,7 @@ function applyJokerScoringEvents(
         if (rolled === 0) break
         const pool = CONSUMABLE_POOL.filter((item) => item.kind === "Tarot")
         for (let i = 0; i < rolled; i++) {
-          if (draft.consumables.length >= draft.consumableSlots) break
+          if (draft.consumables.length >= resolveLimits(draft).consumableSlots) break
           const pick = pool[Math.floor(Math.random() * pool.length)]
           if (pick) draft.consumables.push({ ...pick, id: `${pick.id}-ball-${Date.now()}-${i}` })
         }
@@ -2290,7 +2242,7 @@ function applyJokerScoringEvents(
         if (boss && !bossSuppressed(draft)) draft.money += effect.dollars
         break
       case "vagabond":
-        if (draft.money <= 4 && draft.consumables.length < draft.consumableSlots) {
+        if (draft.money <= 4 && draft.consumables.length < resolveLimits(draft).consumableSlots) {
           const pool = CONSUMABLE_POOL.filter((item) => item.kind === "Tarot")
           const pick = pool[Math.floor(Math.random() * pool.length)]
           if (pick) draft.consumables.push({ ...pick, id: `${pick.id}-vagabond-${Date.now()}` })
@@ -2299,7 +2251,7 @@ function applyJokerScoringEvents(
       case "superposition": {
         const hasAce = played.some((card) => card.rank === "A")
         if (!hasAce || handName !== "Straight") break
-        if (draft.consumables.length >= draft.consumableSlots) break
+        if (draft.consumables.length >= resolveLimits(draft).consumableSlots) break
         const pool = CONSUMABLE_POOL.filter((item) => item.kind === "Tarot")
         const pick = pool[Math.floor(Math.random() * pool.length)]
         if (pick) draft.consumables.push({ ...pick, id: `${pick.id}-superpos-${Date.now()}` })
@@ -2322,7 +2274,7 @@ function applyJokerScoringEvents(
         if (firstHandOfRound && played.length === 1 && played[0]?.rank === "6") {
           const target = played[0]
           draft.fullDeck = draft.fullDeck.filter((card) => card.id !== target.id)
-          if (draft.consumables.length < draft.consumableSlots) {
+          if (draft.consumables.length < resolveLimits(draft).consumableSlots) {
             const pool = CONSUMABLE_POOL.filter((item) => item.kind === "Spectral")
             const pick = pool[Math.floor(Math.random() * pool.length)]
             if (pick) draft.consumables.push({ ...pick, id: `${pick.id}-sixth-${Date.now()}` })
@@ -2489,7 +2441,7 @@ function applyConsumableEffect(
       )
       const created: string[] = []
       for (let i = 0; i < effect.count; i++) {
-        if (draft.consumables.length >= draft.consumableSlots) break
+        if (draft.consumables.length >= resolveLimits(draft).consumableSlots) break
         const pick = pool[Math.floor(Math.random() * pool.length)]
         if (!pick) break
         draft.consumables.push({ ...pick, id: `${pick.id}-gen-${Date.now()}-${i}` })
@@ -2498,7 +2450,7 @@ function applyConsumableEffect(
       return created.length > 0 ? t("created {{names}}", { names: created.join(", ") }) : t("no room")
     }
     case "create-joker": {
-      if (draft.jokers.length >= draft.jokerSlots) return t("no room")
+      if (draft.jokers.length >= resolveLimits(draft).jokerSlots) return t("no room")
       const pick = JOKER_POOL[Math.floor(Math.random() * JOKER_POOL.length)]!
       draft.jokers.push({
         id: `j-judgement-${Date.now()}`,
@@ -2589,7 +2541,7 @@ function applyConsumableEffect(
       return t("{{name}} → {{edition}} · hand size {{handSize}}", {
         name: t(target.name),
         edition: t("Negative"),
-        handSize: draft.handSize,
+        handSize: resolveLimits(draft).handSize,
       })
     }
     case "convert-all-suit": {
@@ -2628,13 +2580,14 @@ function applyConsumableEffect(
       }
       // Immolate pays out after clearing cards.
       if (effect.dollars) draft.money += effect.dollars
+      if (removed.length > 0) runJokerHooks(draft, "card-destroyed")
       const reward = effect.dollars ? ` (+$${effect.dollars})` : ""
       return removed.length > 0
         ? t("destroyed {{cards}}{{reward}}", { cards: removed.join(" "), reward: reward })
         : t("no cards in hand{{reward}}", { reward: reward })
     }
     case "create-spectral": {
-      if (draft.consumables.length >= draft.consumableSlots) return t("no room")
+      if (draft.consumables.length >= resolveLimits(draft).consumableSlots) return t("no room")
       const pool = CONSUMABLE_POOL.filter((item) => item.kind === "Spectral")
       const pick = pool[Math.floor(Math.random() * pool.length)]
       if (!pick) return undefined
@@ -2642,7 +2595,7 @@ function applyConsumableEffect(
       return t("created {{names}}", { names: t(pick.name) })
     }
     case "create-legendary": {
-      if (draft.jokers.length >= draft.jokerSlots) return t("no room")
+      if (draft.jokers.length >= resolveLimits(draft).jokerSlots) return t("no room")
       // A negative value means the card zeroes out the player's money.
       const zeroMoney = effect.dollars < 0
       const pick = JOKER_POOL[Math.floor(Math.random() * JOKER_POOL.length)]!
@@ -2793,7 +2746,7 @@ function applyTagOnPickup(draft: BalatroState, tag: TagItem): string | undefined
       return `+$${gained}`
     }
     case "free-jokers": {
-      const space = Math.max(0, draft.jokerSlots - draft.jokers.length)
+      const space = Math.max(0, resolveLimits(draft).jokerSlots - draft.jokers.length)
       const count = Math.min(effect.count, space)
       for (let index = 0; index < count; index++) {
         const pick = JOKER_POOL[Math.floor(Math.random() * JOKER_POOL.length)]!
@@ -2917,35 +2870,16 @@ function bossPlayError(boss: BossEffect | undefined, cards: PlayingCard[], handN
 
 /** Applies round-setup Boss effects when a blind is selected. */
 function applyBossSetup(draft: BalatroState, boss: BossEffect | undefined) {
-  if (!boss || bossSuppressed(draft)) return
-  switch (boss.kind) {
-    case "hand-size":
-      draft.handSize = Math.max(1, draft.handSize + boss.amount)
-      break
-    case "zero-discards":
-      draft.discardsLeft = 0
-      draft.maxDiscards = 0
-      break
-    case "limit-hands":
-      draft.handsLeft = boss.count
-      draft.maxHands = boss.count
-      break
-    case "draw-three":
-      draft.handSize = 3
-      break
-    case "joker-flip": {
-      // Amber Acorn shuffles the Joker row so slot order stops matching intent.
-      const shuffled = [...draft.jokers]
-      for (let i = shuffled.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1))
-        const card = shuffled[i]!
-        shuffled[i] = shuffled[j]!
-        shuffled[j] = card
-      }
-      draft.jokers = shuffled
-      break
-    }
+  if (!boss || bossSuppressed(draft) || boss.kind !== "joker-flip") return
+  // Amber Acorn shuffles the Joker row so slot order stops matching intent.
+  const shuffled = [...draft.jokers]
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    const card = shuffled[i]!
+    shuffled[i] = shuffled[j]!
+    shuffled[j] = card
   }
+  draft.jokers = shuffled
 }
 
 export const balatroStore = {
@@ -2962,7 +2896,13 @@ export const balatroStore = {
 
   restore(save: BalatroSave) {
     flushReveal()
-    setState({ ...createInitialState(), ...JSON.parse(JSON.stringify(save)) })
+    const run: BalatroSave = JSON.parse(JSON.stringify(save))
+    const upgradeLegacyCreditCard = (joker: JokerCard) => {
+      if (joker.name === "Credit Card" && joker.effect?.kind === "round-money") joker.effect = { kind: "debt-limit", amount: 20 }
+    }
+    run.jokers.forEach(upgradeLegacyCreditCard)
+    for (const item of [...run.shopItems, ...(run.activePack?.options ?? [])]) if (item.joker) upgradeLegacyCreditCard(item.joker)
+    setState({ ...createInitialState(), ...run })
   },
 
   flush() {
@@ -3014,6 +2954,8 @@ export const balatroStore = {
         draft.maxHands = maxHands
         draft.discardsLeft = maxDiscards
         draft.maxDiscards = maxDiscards
+        draft.roundHands = maxHands
+        draft.roundDiscards = maxDiscards
         draft.jokerSlots = jokerSlots
         draft.consumableSlots = consumableSlots
         draft.handSize = handSize
@@ -3098,10 +3040,9 @@ export const balatroStore = {
         if (blind.kind !== "boss") draft.bossDisabled = false
         draft.score = 0
         draft.targetScore = blind.target
-        const limits = roundLimits(draft)
+        const limits = resolveLimits(draft)
         draft.handsLeft = limits.hands
         draft.discardsLeft = limits.discards
-        // Boss effects can change hand size, hands or discards for the round.
         if (blind.kind === "boss") {
           draft.bossHandsPlayed = []
           draft.bossOnlyHand = undefined
@@ -3109,11 +3050,8 @@ export const balatroStore = {
         }
         // Jokers that fire when a Blind is selected.
         hookLogs = runJokerHooks(draft, "blind-select")
-        // Juggle Tag adds hand size for the next round only.
-        if (draft.nextHandSizeBonus > 0) {
-          draft.handSize += draft.nextHandSizeBonus
-          draft.nextHandSizeBonus = 0
-        }
+        draft.roundHands = draft.handsLeft
+        draft.roundDiscards = draft.discardsLeft
         draft.deckRemaining = shuffleCards(draft.fullDeck.map((card) => ({ ...card, effects: [...card.effects] })))
         draft.hand = []
         draft.jacksDiscarded = 0
@@ -3191,7 +3129,7 @@ export const balatroStore = {
     if (state.bossRerolls > 0 && state.bossRerollsUsed >= state.bossRerolls) {
       return { ok: false, reason: t("No Boss rerolls left this Ante") }
     }
-    if (state.money < price) return { ok: false, reason: t("Need ${{cost}}", { cost: price }) }
+    if (!canSpend(state, price)) return { ok: false, reason: t("Need ${{cost}}", { cost: price }) }
     const current = state.blinds.find((blind) => blind.kind === "boss")
     if (!current) return { ok: false, reason: t("No Boss Blind") }
 
@@ -3363,7 +3301,7 @@ export const balatroStore = {
         }
         // Blue Seal: create the Planet for the played hand (if there is room).
         for (let i = 0; i < blueSeals; i++) {
-          if (draft.consumables.length >= draft.consumableSlots) break
+          if (draft.consumables.length >= resolveLimits(draft).consumableSlots) break
           const target = PLANET_NAME_BY_HAND[handEval.name]
           const planet = target ? CONSUMABLE_POOL.find((item) => item.name === target) : undefined
           if (!planet) break
@@ -3435,7 +3373,7 @@ export const balatroStore = {
           const greenDeck = draft.deckId === "green"
           const handsBonus = draft.handsLeft * (greenDeck ? 2 : 1)
           const discardsBonus = greenDeck ? draft.discardsLeft : 0
-          const interest = greenDeck ? 0 : Math.min(Math.floor(draft.interestCap / 5), Math.floor(draft.money / 5))
+          const interest = greenDeck ? 0 : Math.min(Math.floor(draft.interestCap / 5), Math.max(0, Math.floor(draft.money / 5)))
           // Cash-out Tags (e.g. Investment) trigger when the Boss dies.
           const tagBonus = applyTagsOnCashOut(draft)
           const total = blindReward + handsBonus + discardsBonus + interest + tagBonus.money
@@ -3652,7 +3590,7 @@ export const balatroStore = {
         // Purple Seal: create a Tarot when this card is discarded (if there is room).
         purpleSeals = discarded.filter((card) => sealKind(card).startsWith("purple")).length
         for (let i = 0; i < purpleSeals; i++) {
-          if (draft.consumables.length >= draft.consumableSlots) break
+          if (draft.consumables.length >= resolveLimits(draft).consumableSlots) break
           const tarot = CONSUMABLE_POOL[Math.floor(Math.random() * CONSUMABLE_POOL.length)]!
           draft.consumables.push({ ...tarot, id: `${tarot.id}-purple-${draft.discardsLeft}-${i}` })
         }
@@ -3802,7 +3740,7 @@ export const balatroStore = {
     // Reroll Surplus / Glut permanently discount every reroll.
     const base = Math.max(0, state.rerollCost - state.rerollDiscount)
     const cost = free ? 0 : base
-    if (state.money < cost) return { ok: false, reason: t("Need ${{cost}}", { cost: cost }) }
+    if (!canSpend(state, cost)) return { ok: false, reason: t("Need ${{cost}}", { cost: cost }) }
     setState(
       produce((draft) => {
         draft.money -= cost
@@ -3836,6 +3774,7 @@ export const balatroStore = {
         draft.activePack = undefined
         draft.discardsUsed = 0
         draft.bossDisabled = false
+        draft.nextHandSizeBonus = 0
         runJokerHooks(draft, "shop-exit")
         retargetJokers(draft)
         draft.round += 1
@@ -3894,7 +3833,7 @@ export const balatroStore = {
     setState(
       produce((draft) => {
         if (!draft.activePack) return
-        if (opt.kind === "joker" && opt.joker && draft.jokers.length < draft.jokerSlots) {
+        if (opt.kind === "joker" && opt.joker && draft.jokers.length < resolveLimits(draft).jokerSlots) {
           draft.jokers.push(opt.joker)
         } else if (opt.kind === "playing_card" && opt.playingCard) {
           // Standard packs add the chosen card straight into the deck.
@@ -3973,7 +3912,7 @@ export const balatroStore = {
             break
           }
           case "duplicate-on-sell": {
-            if (draft.jokers.length >= draft.jokerSlots || draft.jokers.length === 0) break
+            if (draft.jokers.length >= resolveLimits(draft).jokerSlots || draft.jokers.length === 0) break
             const pick = draft.jokers[Math.floor(Math.random() * draft.jokers.length)]!
             draft.jokers.push({
               ...pick,

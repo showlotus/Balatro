@@ -11,9 +11,9 @@ import { graphemes } from "../../../util/locale"
 import { stringWidth } from "../../../util/string-width"
 import { DECKS, STAKES } from "./data"
 import { moneyColor } from "./colors"
-import { formatEffectTag, formatNumber, itemDescription, itemName } from "./formatter"
+import { canSpend, formatEffectTag, formatNumber, itemDescription, itemName } from "./formatter"
 import { formatPlaytime, sessionPlaytime, totalPlaytime } from "./playtime"
-import { balatroStore, cardLabel, jokerStatus } from "./store"
+import { balatroStore, cardLabel, jokerStatus, limits } from "./store"
 import type { NewRunChoice } from "./types"
 
 function wrapLine(text: string, maxWidth: number): string[] {
@@ -395,7 +395,7 @@ export function createBalatroDialogs(context: Plugin.Context) {
               footer: left < 0 ? t("Reroll $10") : t("Reroll $10 · {{count}} left", { count: left }),
               footerColor: moneyColor(theme),
               details: wrapDetails([t("Swap the Boss Blind for a different one this Ante.")], width),
-              disabled: !bossUp || state.money < 10,
+              disabled: !bossUp || !canSpend(state, 10),
               onSelect: () => {
                 balatroStore.rerollBoss()
               },
@@ -581,7 +581,7 @@ export function createBalatroDialogs(context: Plugin.Context) {
 
     return (
       <DialogSelect
-        title={t("Jokers ({{count}}/{{max}})", { count: state.jokers.length, max: state.jokerSlots })}
+        title={t("Jokers ({{count}}/{{max}})", { count: state.jokers.length, max: limits().jokerSlots })}
         options={options()}
         renderFilter={false}
         onMove={() => setConfirmSellId(undefined)}
@@ -667,7 +667,7 @@ export function createBalatroDialogs(context: Plugin.Context) {
       <DialogSelect
         title={t("Consumables ({{count}}/{{max}})", {
           count: state.consumables.length,
-          max: state.consumableSlots,
+          max: limits().consumableSlots,
         })}
         options={options()}
         renderFilter={false}
@@ -707,9 +707,9 @@ export function createBalatroDialogs(context: Plugin.Context) {
         value: "hd",
         footer: t("{{handsLeft}}/{{maxHands}} hands · {{discardsLeft}}/{{maxDiscards}} discards", {
           handsLeft: state.handsLeft,
-          maxHands: state.maxHands,
+          maxHands: limits().roundHands,
           discardsLeft: state.discardsLeft,
-          maxDiscards: state.maxDiscards,
+          maxDiscards: limits().roundDiscards,
         }),
       },
       { title: t("Deck Remaining"), value: "rem", footer: t("{{count}} cards", { count: state.deckRemaining.length }) },

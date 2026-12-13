@@ -664,7 +664,7 @@ export const JOKER_POOL: {
   // ---- Batch 6: passive modifiers ----
   { name: "Juggler", rarity: "Common", cost: 4, description: "+1 hand size", effect: { kind: "hand-size", amount: 1 } },
   { name: "Drunkard", rarity: "Common", cost: 4, description: "+1 discard each round", effect: { kind: "discards-per-round", amount: 1 } },
-  { name: "Credit Card", rarity: "Common", cost: 1, description: "Go up to -$20 in debt", effect: { kind: "round-money", value: 0 } },
+  { name: "Credit Card", rarity: "Common", cost: 1, description: "Go up to -$20 in debt", effect: { kind: "debt-limit", amount: 20 } },
 
   // ---- Batch 7: hook Jokers (fire outside scoring) ----
   {

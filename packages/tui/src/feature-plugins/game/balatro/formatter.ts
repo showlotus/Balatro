@@ -1,6 +1,6 @@
 import { t } from "../../../i18n"
 import { RANK_ORDER, SUIT_ORDER, SUIT_SYMBOL } from "./data"
-import { handLimit } from "./store"
+import { resolveLimits } from "./limits"
 import type { BalatroState, CardEffectTag, PlayingCard, ShopItem, Suit } from "./types"
 
 function formatCard(card: PlayingCard): string {
@@ -100,6 +100,7 @@ export function formatHandMessage(
   selection?: { cursor: number; selectedIds: ReadonlySet<string> },
 ): string {
   const blind = state.blinds[state.currentBlindIndex]
+  const limits = resolveLimits(state)
   const sortLabel = state.sortMode === "rank" ? "Rank" : "Suit"
   const lines: string[] = []
   lines.push(
@@ -131,11 +132,11 @@ export function formatHandMessage(
       "Hand: {{hand}}/{{limit}} · Hands: {{handsLeft}}/{{maxHands}} · Discards: {{discardsLeft}}/{{maxDiscards}} · **Score: {{score}}**/{{target}} · Money: **${{money}}**",
       {
         hand: hand.length,
-        limit: handLimit(),
+        limit: limits.handSize,
         handsLeft: state.handsLeft,
-        maxHands: state.maxHands,
+        maxHands: limits.roundHands,
         discardsLeft: state.discardsLeft,
-        maxDiscards: state.maxDiscards,
+        maxDiscards: limits.roundDiscards,
         score: formatNumber(state.score),
         target: formatNumber(state.targetScore),
         money: state.money,
@@ -267,6 +268,12 @@ export function formatDiscardResult(discarded: PlayingCard[], discardsLeft: numb
   return t("**Discarded**: {{cards}} · Discards left: **{{left}}**", { cards: cardsStr, left: discardsLeft })
 }
 
+export function canSpend(state: BalatroState, cost: number): boolean {
+  const effect = state.jokers.find((joker) => joker.effect?.kind === "debt-limit")?.effect
+  const limit = effect?.kind === "debt-limit" ? effect.amount : 0
+  return state.money - cost >= -limit
+}
+
 export function effectivePrice(item: ShopItem, state: BalatroState): number {
   // Astronomer makes every Planet card and Celestial Pack free.
   if (state.jokers.some((joker) => joker.effect?.kind === "free-planets")) {
@@ -285,9 +292,10 @@ export function effectivePrice(item: ShopItem, state: BalatroState): number {
 export function shopUnavailableReason(item: ShopItem, state: BalatroState): string | undefined {
   if (item.sold) return t("Sold")
   const price = effectivePrice(item, state)
-  if (state.money < price) return t("Need ${{price}}", { price })
-  if (item.kind === "joker" && state.jokers.length >= state.jokerSlots) return t("Joker slots full")
-  if ((item.kind === "tarot" || item.kind === "planet") && state.consumables.length >= state.consumableSlots) {
+  if (!canSpend(state, price)) return t("Need ${{price}}", { price })
+  const limits = resolveLimits(state)
+  if (item.kind === "joker" && state.jokers.length >= limits.jokerSlots) return t("Joker slots full")
+  if ((item.kind === "tarot" || item.kind === "planet") && state.consumables.length >= limits.consumableSlots) {
     return t("Consumable slots full")
   }
   return undefined
