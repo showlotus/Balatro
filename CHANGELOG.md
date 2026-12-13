@@ -1,4 +1,27 @@
 
+# [0.1.0-alpha.5](https://github.com/showlotus/Balatro/compare/v0.1.0-alpha.4...v0.1.0-alpha.5) (2026-12-13)
+
+
+### Bug Fixes
+
+* **tui:** hide blinds, jokers and consumables once the run ends ([f02fd47](https://github.com/showlotus/Balatro/commit/f02fd4752a3a74034515fe2e8989d3cd85abd405))
+* **tui:** save the run and clear the active game when a session unmounts ([07e77e1](https://github.com/showlotus/Balatro/commit/07e77e12d1d6cfdb79c78e16bc2a831c08aed169))
+
+
+### Features
+
+* add a full-screen deck viewer with suit tabs ([8aed57a](https://github.com/showlotus/Balatro/commit/8aed57a082d0167d503e6d3f6c5977352b0c9dd2))
+* complete the Joker pool and score only hand cards ([9e3feac](https://github.com/showlotus/Balatro/commit/9e3feac05ccaf9f2aac7a1552c218a8dedf81b5a))
+* cycle gameplay tips under the Home composer ([aff5b83](https://github.com/showlotus/Balatro/commit/aff5b8365a3cead76f0c7401fe1fa0ed49e963e2))
+* gate balatro commands by run state ([b9f895d](https://github.com/showlotus/Balatro/commit/b9f895d85543aa21075c7d688ecdfdf74dab85ec))
+* make Ctrl+G the only sort key and add Tab and j/k card navigation ([39503cc](https://github.com/showlotus/Balatro/commit/39503cc99ebeef70c8b7cc738e68e5814fd02bd2))
+* scope the shell's commands, settings and wording to the game ([d55e985](https://github.com/showlotus/Balatro/commit/d55e985b22e79a5f49aa86bb9602dcd921c80892))
+* **tui:** add Simplified Chinese with a language setting ([9bc1ee5](https://github.com/showlotus/Balatro/commit/9bc1ee5c919fd8ac2ff709d3db14dc00d71780a4))
+* **tui:** embed the suit inside the Home tips ([bcab137](https://github.com/showlotus/Balatro/commit/bcab137b1fddfd61fa7bdde7e4c350a916859e19))
+* **tui:** open the logo on its static palette before flowing ([ea4ab4e](https://github.com/showlotus/Balatro/commit/ea4ab4ecbd42e1e7fa672f24546e3350abb9a7f4))
+* **tui:** pick the deck and stake on Home before starting a run ([e65e739](https://github.com/showlotus/Balatro/commit/e65e739ffa34112b05aed393050cb7ce5421f790))
+* **tui:** track actual play time per run and in total ([75ff25e](https://github.com/showlotus/Balatro/commit/75ff25ed0b404640982c396f0357a91dcca36ca9))
+
 # [0.1.0-alpha.4](https://github.com/showlotus/Balatro/compare/v0.1.0-alpha.3...v0.1.0-alpha.4) (2026-12-08)
 
 
