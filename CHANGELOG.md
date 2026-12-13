@@ -1,4 +1,11 @@
 
+# [0.1.0-alpha.4](https://github.com/showlotus/Balatro/compare/v0.1.0-alpha.3...v0.1.0-alpha.4) (2026-12-08)
+
+
+### Bug Fixes
+
+* keep the markdown hook filter within the engine's 16-entry limit ([fe6281b](https://github.com/showlotus/Balatro/commit/fe6281bff67eb484c77b30bdddb6b3a4321bfd90))
+
 # [0.1.0-alpha.3](https://github.com/showlotus/Balatro/compare/v0.1.0-alpha.2...v0.1.0-alpha.3) (2026-12-08)
 
 
