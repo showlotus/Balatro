@@ -1,4 +1,17 @@
 
+# [0.1.0-alpha.6](https://github.com/showlotus/Balatro/compare/v0.1.0-alpha.5...v0.1.0-alpha.6) (2026-12-14)
+
+
+### Bug Fixes
+
+* **cli:** stop the owned service on TUI exit ([101236f](https://github.com/showlotus/Balatro/commit/101236f2c6db194ca3f0a3a1e5c977bae78e8d6e))
+
+
+### Features
+
+* polish booster packs, deck view and hand reveals ([43f1990](https://github.com/showlotus/Balatro/commit/43f199069c1fa99ab325ba79822fa4b5d4592263))
+* switch hand sorting to Shift+Tab ([78a644a](https://github.com/showlotus/Balatro/commit/78a644a551c477476b1d5e4f861c72fc70ae773c))
+
 # [0.1.0-alpha.5](https://github.com/showlotus/Balatro/compare/v0.1.0-alpha.4...v0.1.0-alpha.5) (2026-12-13)
 
 
