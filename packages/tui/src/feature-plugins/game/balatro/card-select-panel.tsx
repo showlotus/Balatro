@@ -153,7 +153,6 @@ export function BalatroCardSelectPanel(props: { onOpenedPack?: () => void }) {
       { bind: "up", title: t("Previous card"), group: "Balatro", run: () => balatroStore.moveCardSelectCursor(-1) },
       { bind: "down", title: t("Next card"), group: "Balatro", run: () => balatroStore.moveCardSelectCursor(1) },
       { bind: "tab", title: t("Next card"), group: "Balatro", run: () => balatroStore.moveCardSelectCursor(1) },
-      { bind: "shift+tab", title: t("Previous card"), group: "Balatro", run: () => balatroStore.moveCardSelectCursor(-1) },
       { bind: "j", title: t("Next card"), group: "Balatro", run: () => balatroStore.moveCardSelectCursor(1) },
       { bind: "k", title: t("Previous card"), group: "Balatro", run: () => balatroStore.moveCardSelectCursor(-1) },
       {
@@ -253,9 +252,9 @@ export function BalatroCardSelectPanel(props: { onOpenedPack?: () => void }) {
               {current().mode === "consume" ? (
                 t("←/→ move · space toggle · enter confirm · esc cancel")
               ) : current().mode === "play" ? (
-                t("←/→ move · ctrl+g sort · space toggle · enter play · ctrl+enter discard · esc cancel")
+                t("←/→ move · shift+tab sort · space toggle · enter play · ctrl+enter discard · esc cancel")
               ) : (
-                t("←/→ move · ctrl+g sort · space toggle · enter discard · ctrl+enter play · esc cancel")
+                t("←/→ move · shift+tab sort · space toggle · enter discard · ctrl+enter play · esc cancel")
               )}
             </Show>
           </text>

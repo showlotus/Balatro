@@ -14,7 +14,7 @@
 5. **配色**：花色默认两色。Clubs 和 Spades 为黑色，Hearts 和 Diamonds 为红色。
 6. **入口**：`/balatro`（或 `ctrl+m`）打开菜单，四个选项是 Continue Run、New Run、Help、Abandon Run；没有存档时只剩 New Run 和 Help。在 Home 上按回车会打开牌组选择，不必经过菜单。
 7. **开局流程**：选择牌组 → 为所选牌组选择挑战等级 → 进入游戏。从 Home 开始时两个弹窗都叠在 Home 上，选定挑战等级后才新建对局、进入对话页并直接开局，中途退出不会留下空对局；从菜单的 New Run 开始时在当前对局里重开。`esc` 逐级后退：挑战等级 → 牌组 → 打开它的地方（Home 或菜单）。没有存档的对局页一定有牌组弹窗盖着，关掉就回 Home，所以对话页不会停在空白状态（2026-12-11 确认，见 5.2）。
-8. **手牌**：进入游戏后在对话流中以纵向表格展示当前手牌（每张牌一行，完整展示多效果介绍）；支持按点数（从大到小）或按花色（黑桃、红桃、梅花、方块，组内从大到小）排序，并提供快捷键 `ctrl+g` 切换（出牌阶段、揭示动画不在播放时生效，选牌面板打开时也可用；这是唯一的排序快捷键）。
+8. **手牌**：进入游戏后在对话流中以纵向表格展示当前手牌（每张牌一行，完整展示多效果介绍）；支持按点数（从大到小）或按花色（黑桃、红桃、梅花、方块，组内从大到小）排序，并提供快捷键 `shift+tab` 切换（出牌阶段、揭示动画不在播放时生效，选牌面板打开时也可用；这是唯一的排序快捷键）。
 9. **工作顺序**：先梳理清楚每个功能的触发动作与流转，再用假数据搭交互骨架，最后接入游戏逻辑。三步都已完成，剩余事项见第 8 节的待办。
 10. **落地位置**：Balatro 仓库。早期在 dsterm 仓库的 `feat/balatro` 分支上开发，2026-12-04 起以独立的 Balatro 仓库为准。
 11. **选牌**：支持在命令里直接写序号，也支持 question 式的多选。序号支持区间和混排，重叠取合集，超过 5 张拦下。详见 6.2。
@@ -59,7 +59,7 @@
 | `<markdown>` 的 `inlineHook` 可以给段落、标题、表格单元格里的文字片段设置颜色；`inlineHookFilter` 可限定只处理包含指定字符串的块 | `@opentui/core` 0.9.9 的 `Markdown.d.ts`，用例见 `ui/session-link.ts` |
 | 可复用的宿主组件：`DialogSelect`、`DialogLayout`、`DialogHeader`、`DialogFooter`。可用的槽位：`session.composer.top`、`prompt.footer`、`prompt.footer.status`、`prompt.metadata`、`sidebar.content`、`session.panel` | `packages/tui/src/ui/`、`plugin/context.tsx` |
 | 默认键位里 `alt+` 组合只占用了 `alt+up` 和 `alt+down`；`tab` 仅在补全弹窗时绑定 `prompt.autocomplete.complete`，输入框为空且无补全/弹窗时未被占用 | `config/keybind.ts` |
-| 宿主默认键位里 `ctrl+g` 绑定 `session.first`（跳到第一条消息，同一个键位还有 `home` / `alt+home` / `kphome`）。Balatro 的默认配置把它覆盖成 `home,alt+home,kphome`，`ctrl+g` 让给排序 | `config/keybind.ts`、`packages/cli/src/config/balatro-defaults.ts` |
+| 宿主默认键位里 `ctrl+g` 绑定 `session.first`（跳到第一条消息，同一个键位还有 `home` / `alt+home` / `kphome`），Balatro 不覆盖它；排序改用 `shift+tab`。宿主默认 `shift+tab` 绑定 `agent.cycle`，已在 Balatro 的禁用命令表里 | `config/keybind.ts`、`packages/cli/src/config/balatro-defaults.ts`、`packages/tui/src/feature-plugins/game/index.tsx` |
 | dsterm 的 service 是内存实现，`/synthetic` 是空实现，没有服务端插件机制 | `packages/service/src/server.ts` |
 | question 表单（`FormPrompt`）出现时替换输入框显示。多选的按键是 `↑↓` 或 `jk` 移动、`return` 和 `space` 切换、`1`–`9` 切换第 N 项、`tab` 或 `→` 进入确认页后 `return` 提交、`esc` 取消。组件绑定表单队列和回复流程，游戏不能直接挂载 | `packages/tui/src/routes/session/form.tsx`、`packages/tui/src/routes/session/index.tsx` |
 | dsterm 内置 46 个斜杠命令，没有以 `balatro` 开头的，但 `/status` 和 `/new` 已被占用。`parseSlashHead` 把第一个空白之前的整段当作命令名，冒号可用。斜杠补全按名称和描述模糊匹配，最多显示 10 条。`submitInner` 只对声明了 `arguments: true` 的命令本地执行，命令名是大小写敏感的精确匹配 | `packages/tui/src/prompt/parse.ts`、`packages/tui/src/component/prompt/` 下的 `index.tsx` 和 `autocomplete.tsx` |
@@ -191,7 +191,7 @@ New Run started — **Yellow Deck** · **White Stake**
 ```markdown
 Ante 1/8 · Small Blind
 
-**Small Blind** · Ante 1/8 · Target: 300 · Sort: Rank (`Ctrl+G` to switch)
+**Small Blind** · Ante 1/8 · Target: 300 · Sort: Rank (`Shift+Tab` to switch)
 
 | # | Card | Chips | Effects |
 | :-: | :-: | :-: | :-- |
@@ -220,17 +220,17 @@ Markdown 元素的用法：
 
 - **排序（已确认）**：rank 从大到小；suit 按黑桃（♠ Spades）、红桃（♥ Hearts）、梅花（♣ Clubs）、方块（♦ Diamonds）分组，组内从大到小。排序方式记在存档里。
 - **写入时机**：出战、之后每次手牌变化（出牌或弃牌后的补抽、强化手牌），都在对话流末尾追加一条新气泡，旧气泡是快照。按快捷键切换排序时，只更新最新一条手牌气泡。
-- **排序提示**：气泡首行末尾是 `` (`Ctrl+G` to switch) ``。
+- **排序提示**：气泡首行末尾是 `` (`Shift+Tab` to switch) ``。
 - **多效果展示（已确认）**：纵向表格每张牌占一行，`Effects` 列依次列出该牌的 Enhancement、Edition、Seal 和 Debuff，每项是「符号 + 名称」（`◆` 强化、`✦` Edition、`◉` Seal、`▽` debuff），用 `·` 分隔；没有效果时是 `—`。
 
 ### 5.5 快捷键
 
 | 快捷键 | 作用 | 生效条件 | 对应命令 |
 |---|---|---|---|
-| `ctrl+g` | 在 rank 和 suit 排序间切换，原地更新最新一条手牌气泡，不弹提示；选牌面板打开时同样可用，光标按牌 id 跟到新位置。这是唯一的排序快捷键 | 出牌阶段，手牌不为空，揭示动画不在播放 | `balatro.sort`（只绑定按键，不进命令面板，也没有斜杠命令） |
+| `shift+tab` | 在 rank 和 suit 排序间切换，原地更新最新一条手牌气泡，不弹提示；选牌面板打开时同样可用，光标按牌 id 跟到新位置。这是唯一的排序快捷键 | 出牌阶段，手牌不为空，揭示动画不在播放 | `balatro.sort`（只绑定按键，不进命令面板，也没有斜杠命令） |
 | `ctrl+m` | 打开 `/balatro` 菜单 | 平时输入时；弹窗等模式下不响应 | `/balatro` |
 
-平时按键行为不变（输入斜杠命令时 `tab` 照常补全）。选牌面板打开时 `tab` / `shift+tab`、方向键和 `j` / `k` 用来移动光标，见 6.2；面板关闭时 `shift+tab` 不做任何事。
+平时按键行为不变（输入斜杠命令时 `tab` 照常补全）。选牌面板打开时 `tab`、方向键和 `j` / `k` 用来移动光标，见 6.2；`shift+tab` 在面板打开或关闭时都切换排序。`/deck` 全屏面板里 `shift+tab` 保留为「上一个花色标签」。`ctrl+g` 退役，恢复宿主的 `session.first` 默认绑定（跳到第一条消息）。
 
 ### 5.6 花色配色
 
@@ -245,7 +245,7 @@ Markdown 元素的用法：
 
 - 游戏逻辑仍然输出纯 Markdown，着色由展示层完成：对话流用 `<markdown>` 的 `inlineHook`，过滤条件是 `colors.ts` 的 `GAME_COLORS_FILTER`，包含四种花色、四个效果符号、`Chips` / `Mult`、`$`、`:`、`/` 和对应的中文词（上限 16 条）；用户回显和输入框里的状态行走同一个 `colorizeText`。
 - 两种颜色都取主题自带的，浅色、深色、自定义主题都自动适配。牌组查看、选牌面板和首页提示里的花色也用这两种颜色。
-- 文字按原版语义着色：Ante、Hand / Sort 金色，金额金黄，Hands 蓝，Discards、Target 红，Score 白，`Ctrl+G` 提示蓝；牌型各有自己的颜色（见 6.5）。
+- 文字按原版语义着色：Ante、Hand / Sort 金色，金额金黄，Hands 蓝，Discards、Target 红，Score 白，`Shift+Tab` 提示蓝（旧存档里的 `Ctrl+G` 也按提示蓝）；牌型各有自己的颜色（见 6.5）。
 
 ## 6. 第二段：对局循环
 
@@ -405,18 +405,18 @@ Ante 中段，Small Blind 已打败、Big Blind 已跳过时，行不变，只�
 
   ○ A♠   ● A♥   ● K♦   ○ Q♣   ○ J♣   ○ 9♦   ○ 4♠   ○ 2♥
 
- ←/→ move · ctrl+g sort · space toggle · enter play · ctrl+enter discard · esc cancel
+ ←/→ move · shift+tab sort · space toggle · enter play · ctrl+enter discard · esc cancel
 ```
 
 弃牌面板的右侧是 `Discard Cards (1-5)`，预览只列牌型和基础 `Chips × Mult`；一张都没选时左侧显示 `Selected: 0/5 · Preview: —`。
 
-面板底部的提示行整行同色，只列方向键、`ctrl+g`（排序）、`space`、`enter`、`ctrl+enter`、`esc`；`tab` / `shift+tab` / `j` / `k` 作为默认导航键不列。
+面板底部的提示行整行同色，只列方向键、`shift+tab`（排序）、`space`、`enter`、`ctrl+enter`、`esc`；`tab` / `j` / `k` 作为默认导航键不列。
 
 | 按键 | 作用 |
 |---|---|
-| `←` `↑`、`shift+tab`、`k` | 移动到上一张，到头循环 |
+| `←` `↑`、`k` | 移动到上一张，到头循环 |
 | `→` `↓`、`tab`、`j` | 移动到下一张，到头循环 |
-| `ctrl+g` | 切换排序，与 5.5 的快捷键相同；已选不变，光标按牌 id 跟到新位置 |
+| `shift+tab` | 切换排序，与 5.5 的快捷键相同；已选不变，光标按牌 id 跟到新位置 |
 | `space` | 选中或取消光标所在的牌 |
 | `enter` | 出牌面板里出牌，弃牌面板里弃牌 |
 | `ctrl+enter` | 反过来，出牌面板里弃牌，弃牌面板里出牌 |
@@ -555,7 +555,7 @@ Run `/balatro` to start a new run.
 | `/jokers` | 对局中且有 Joker | 打开 `Jokers` 列表弹窗，查看详情并直接移动顺序、售出 | `esc` 关闭 |
 | `/consumables` | 对局中且有消耗牌 | 打开 `Consumables` 列表弹窗，查看详情并直接使用、售出 | `esc` 关闭 |
 | `/status` | 对局中（含 Game Over） | 打开只读总览 `Run Status`：Deck & Stake、Progress（Ante / Round）、Score、Money、Hands / Discards、Deck Remaining、Play time、Total play time | `esc` 关闭 |
-| `/deck` | 对局中（含 Game Over），且在会话页面 | 打开全屏牌组查看，按花色分组列出整副牌和每张牌所在的牌堆（Hand / Draw / Played） | `tab` / `←→` 切换花色页，`↑↓` 滚动，`esc` 关闭 |
+| `/deck` | 对局中（含 Game Over），且在会话页面 | 打开全屏牌组查看，按花色分组列出整副牌和每张牌所在的牌堆（Hand / Draw / Played） | `tab` / `shift+tab` / `←→` 切换花色页，`↑↓` 滚动，`esc` 关闭 |
 | `/endless` | Victory | 进入无尽模式（Ante 9+，每 8 个 Ante 扩展一次上限） | 照常自动结算并进入商店 |
 | `/buy <序号>` | Shop 且货架有未售商品 | 购买对应序号的商品，可以写多个；不带序号时打开购买面板 | 原地更新商店气泡；买下卡包时打开开卡包弹窗 |
 | `/reroll` | Shop | 重掷商店的 Cards 分组 | 原地更新商店气泡 |

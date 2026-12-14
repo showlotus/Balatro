@@ -629,7 +629,7 @@ export default Plugin.define({
               id: "balatro.sort",
               title: "Toggle sort",
               group: "Balatro",
-              bind: "ctrl+g",
+              bind: "shift+tab",
               enabled: can("balatro.sort"),
               run() {
                 balatroStore.toggleSortMode()

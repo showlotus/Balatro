@@ -80,10 +80,11 @@ Commands that cannot act in the current state are hidden from slash completion a
 ### Controls
 
 - `Enter` confirms the focused item, or opens the deck picker on the home screen.
-- `Ctrl+G` toggles hand sorting between rank and suit.
-- In the card selector: `Tab` / `Shift+Tab`, `j` / `k`, and the arrow keys move between cards,
-  `Space` toggles a card, `Enter` confirms the primary action, `Ctrl+Enter` performs the
-  alternate action, and `Esc` cancels. The footer shows the remaining keys for the current mode.
+- `Shift+Tab` toggles hand sorting between rank and suit.
+- In the card selector: `Tab`, `j` / `k`, and the arrow keys move between cards, `Shift+Tab` still
+  toggles sorting, `Space` toggles a card, `Enter` confirms the primary action, `Ctrl+Enter`
+  performs the alternate action, and `Esc` cancels. The footer shows the remaining keys for the
+  current mode.
 - Dialogs use arrow keys to move, `Enter` to confirm, and `Esc` to go back one screen: the deck
   and stake pickers return to the previous screen, other dialogs close.
 - `Ctrl+N` switches to another game, `Ctrl+O` opens a recent game, and `Ctrl+P` opens the command
