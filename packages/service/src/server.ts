@@ -510,18 +510,22 @@ export async function probeService(url: string): Promise<{ ok: boolean; version?
   }
 }
 
-let ownedServer: any
-let ownedEndpoint: { url: string; port: number } | undefined
+let owned:
+  | { server: ReturnType<typeof startService>; endpoint: { url: string; port: number } }
+  | undefined
+// Terminal latch: stopService runs during process teardown while the client's reconnect loop may still be
+// in flight; once set, ensureService must not start another server.
+let stopped = false
 
 export async function ensureService(): Promise<{ url: string; port: number }> {
-  if (ownedEndpoint) return ownedEndpoint
+  if (stopped) throw new Error("balatro service is stopped")
+  if (owned) return owned.endpoint
   const port = Number(process.env.BALATRO_PORT) || 4598
   const url = `http://127.0.0.1:${port}`
   try {
     const server = startService()
-    ownedServer = server
-    ownedEndpoint = { url: `http://127.0.0.1:${server.port!}`, port: server.port! }
-    return ownedEndpoint
+    owned = { server, endpoint: { url: `http://127.0.0.1:${server.port!}`, port: server.port! } }
+    return owned.endpoint
   } catch (err) {
     const probe = await probeService(url)
     if (probe.ok) {
@@ -532,18 +536,30 @@ export async function ensureService(): Promise<{ url: string; port: number }> {
     if (!isPortInUse(err)) throw err
     const fallback = startService(0)
     log(`[balatro] 端口 ${port} 被非 balatro 进程占用，已改用临时端口 ${fallback.port}`)
-    ownedServer = fallback
-    ownedEndpoint = { url: `http://127.0.0.1:${fallback.port!}`, port: fallback.port! }
-    return ownedEndpoint
+    owned = {
+      server: fallback,
+      endpoint: { url: `http://127.0.0.1:${fallback.port!}`, port: fallback.port! },
+    }
+    return owned.endpoint
   }
 }
 
+function closeOwned() {
+  if (!owned) return
+  owned.server.stop(true)
+  owned = undefined
+}
+
+export function stopService() {
+  // Terminal: this process is exiting. Set the latch even when reusing an external instance so an
+  // in-flight reconnect cannot start a new server while tearing down. The external instance is left untouched.
+  stopped = true
+  closeOwned()
+}
+
 export async function restartService() {
-  if (ownedServer) {
-    ownedServer.stop(true)
-    ownedServer = undefined
-    ownedEndpoint = undefined
-  }
+  // Deliberately not stopService(): that latches shutdown. A restart only replaces the owned server.
+  closeOwned()
   return ensureService()
 }
 

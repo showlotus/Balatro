@@ -126,6 +126,36 @@ test("ensureService reuses a running balatro instance and rebinds after it exits
   }
 })
 
+test("stopService closes the owned service so the process can exit", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-stop-"))
+  const reserve = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() })
+  const port = reserve.port!
+  await reserve.stop(true)
+  const child = Bun.spawn(
+    [process.execPath, "run", path.join(import.meta.dir, "fixture/balatro-service-lifecycle.ts"), "ensure-stop"],
+    {
+      cwd: path.join(import.meta.dir, ".."),
+      env: isolatedEnv(root, { BALATRO_PORT: String(port) }),
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  )
+  try {
+    const exitCode = await waitForExit(child, 5_000)
+    const [stdout, stderr] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
+    expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" })
+    const lines = stdout.trim().split("\n")
+    const service = JSON.parse(lines[0]!.slice("RESULT ".length)) as { url: string; port: number }
+    expect(service.port).toBe(port)
+    expect(lines[1]).toBe("STOPPED balatro service is stopped")
+    const rebound = Bun.serve({ hostname: "127.0.0.1", port, fetch: () => new Response() })
+    await rebound.stop(true)
+  } finally {
+    child.kill()
+    await fs.rm(root, { recursive: true, force: true })
+  }
+})
+
 test("service options only require a matching version when requested", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "opencode-service-options-"))
   const layer = Global.layerWith({ config: path.join(root, "config"), state: path.join(root, "state") })
@@ -277,6 +307,20 @@ test("local config commands do not start or require a server", async () => {
     await fs.rm(root, { recursive: true, force: true })
   }
 })
+
+async function waitForExit(child: Bun.Subprocess, timeoutMs: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      child.exited,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`Process did not exit within ${timeoutMs}ms`)), timeoutMs)
+      }),
+    ])
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
 
 function resultReader(stream: ReadableStream<Uint8Array>) {
   const reader = stream.getReader()

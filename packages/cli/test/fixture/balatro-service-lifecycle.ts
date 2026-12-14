@@ -1,4 +1,4 @@
-import { ensureService, probeService } from "@balatro/service/server"
+import { ensureService, probeService, stopService } from "@balatro/service/server"
 
 function hold() {
   return new Promise<void>((resolve) => {
@@ -32,4 +32,17 @@ if (action === "ensure-reconnect") {
   process.exit(0)
 }
 
-throw new Error(`unknown action: ${action}`)
+if (action === "ensure-stop") {
+  const service = await ensureService()
+  console.log(`RESULT ${JSON.stringify(service)}`)
+  stopService()
+  const error = await ensureService().then(
+    () => "no error",
+    (error: unknown) => (error instanceof Error ? error.message : String(error)),
+  )
+  console.log(`STOPPED ${error}`)
+}
+
+if (action !== "ensure" && action !== "ensure-reconnect" && action !== "ensure-stop") {
+  throw new Error(`unknown action: ${action}`)
+}

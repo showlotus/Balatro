@@ -25,13 +25,15 @@ const program = Effect.gen(function* () {
   const config = yield* Config.Service
   const fileSystem = yield* FileSystem.FileSystem
   const runPromise = Effect.runPromiseWith(Context.make(FileSystem.FileSystem, fileSystem))
-  const ensureService = () => import("@balatro/service/server").then((module) => module.ensureService())
-  const restartService = () => import("@balatro/service/server").then((module) => module.restartService())
+  const loadService = () => import("@balatro/service/server")
+  const ensureService = () => loadService().then((module) => module.ensureService())
+  const restartService = () => loadService().then((module) => module.restartService())
+  const stopService = () => loadService().then((module) => module.stopService())
   const endpoint = serverFlag
     ? { url: serverFlag, auth: undefined }
     : { url: (yield* Effect.promise(ensureService)).url, auth: undefined }
 
-  yield* (run({
+  const effect = run({
     app: {
       name: "balatro",
       version: OPENCODE_VERSION,
@@ -66,7 +68,9 @@ const program = Effect.gen(function* () {
     packages: {
       prepare: async () => ({ directory: "" }),
     },
-  }) as Effect.Effect<void, unknown, never>)
+  }) as Effect.Effect<void, unknown, never>
+
+  yield* serverFlag === undefined ? effect.pipe(Effect.ensuring(Effect.promise(stopService))) : effect
 })
 
 const main = program.pipe(
