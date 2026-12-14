@@ -479,14 +479,18 @@ export function createBalatroDialogs(context: Plugin.Context) {
             value: card.id,
             description:
               card.effects.length > 0 ? card.effects.map(formatEffectTag).join(" · ") : t("+{{count}} Chips", { count: card.chips }),
+            details: i < p.tempHand.length - 1 ? [""] : undefined,
             onSelect: confirmTarget,
           }
         })
       }
-      return p.options.map((opt) => ({
+      return p.options.map((opt, i) => ({
         title: itemName(opt),
         value: opt.id,
-        details: wrapDetails([itemDescription(opt)], detailWidth()),
+        details: [
+          ...wrapDetails([itemDescription(opt)], detailWidth()),
+          ...(i < p.options.length - 1 ? [""] : []),
+        ],
         onSelect: () => {
           const res = balatroStore.pickPackOption(opt.id)
           if (res.done) {

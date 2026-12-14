@@ -448,6 +448,8 @@ export function setInstantReveal(value: boolean) {
   instantReveal = value
 }
 const DEAL_DELAY = 150
+const REDRAW_LEAD = 250
+const REDRAW_DELAY = 150
 const SETTLE_HOLD = 400
 
 type RevealStep = { content: string; delay: number }
@@ -534,6 +536,7 @@ function streamMessages(input: {
   message?: Pick<GameMessage, "kind" | "title">
   follow?: FollowMessage[]
   hold?: number
+  lead?: number
 }) {
   // Tests skip the typing animation and land on the final content immediately.
   if (instantReveal) {
@@ -547,7 +550,7 @@ function streamMessages(input: {
     )
     return Promise.resolve()
   }
-  if (input.steps[0]) input.steps[0].delay = 0
+  if (input.steps[0]) input.steps[0].delay = input.lead ?? 0
   const index = state.messages.length
   setState(
     produce((draft) => {
@@ -582,6 +585,30 @@ function drawUpToHandSize(draft: BalatroState) {
   const drawn = draft.deckRemaining.splice(0, needed)
   draft.hand = sortCards([...draft.hand, ...drawn], draft.sortMode)
   return drawn
+}
+
+/** Round settlement returns every card to the deck so stale hand/played piles do not leak into the shop. */
+function resetRoundPiles(draft: BalatroState) {
+  draft.hand = []
+  draft.deckRemaining = draft.fullDeck.map((card) => ({ ...card, effects: [...card.effects] }))
+}
+
+/** Reveals the redrawn hand one row at a time in its final sorted order. */
+function handRevealSteps(hand: PlayingCard[]): RevealStep[] {
+  return hand.map((_, index) => ({
+    content: formatHandMessage(state, hand.slice(0, index + 1)),
+    delay: REDRAW_DELAY,
+  }))
+}
+
+function streamNewHand() {
+  const hand = state.hand
+  return streamMessages({
+    steps: handRevealSteps(hand),
+    final: formatHandMessage(state),
+    message: { kind: "hand" },
+    lead: REDRAW_LEAD,
+  })
 }
 
 function selectableItems(): { id: string }[] {
@@ -2336,16 +2363,26 @@ function syncFullDeck(draft: BalatroState, card: PlayingCard) {
   syncCardEffects(stored)
 }
 
-/** Applies a consumable's effect, returning a short log line. */
+/**
+ * Applies a consumable's effect, returning a short log line.
+ * When `tempHand` is passed (Booster Pack picks), targets and hand-wide effects
+ * act on that temporary hand and card edits do not touch the run's real deck.
+ */
 function applyConsumableEffect(
   draft: BalatroState,
   effect: ConsumableEffect | undefined,
   targetIds: string[],
   name: string,
+  tempHand?: PlayingCard[],
 ): string | undefined {
   if (!effect) return undefined
+  const temporary = tempHand !== undefined
+  const hand = tempHand ?? draft.hand
+  const syncCard = (card: PlayingCard) => {
+    if (!temporary) syncFullDeck(draft, card)
+  }
   const targets = targetIds
-    .map((id) => findCard(draft, id))
+    .map((id) => (tempHand ? tempHand.find((card) => card.id === id) : findCard(draft, id)))
     .filter((card): card is PlayingCard => card !== undefined)
 
   switch (effect.kind) {
@@ -2367,7 +2404,7 @@ function applyConsumableEffect(
       for (const card of targets) {
         card.enhancement = effect.enhancement
         syncCardEffects(card)
-        syncFullDeck(draft, card)
+        syncCard(card)
       }
       return targets.length > 0 ? t(
         "{{label}} on {{cards}}",
@@ -2377,7 +2414,7 @@ function applyConsumableEffect(
     case "change-suit": {
       for (const card of targets) {
         card.suit = effect.suit
-        syncFullDeck(draft, card)
+        syncCard(card)
       }
       return targets.length > 0 ? t(
         "{{label}} on {{cards}}",
@@ -2393,16 +2430,22 @@ function applyConsumableEffect(
         const next = order[index + 1]!
         card.rank = next
         card.chips = RANK_CHIPS[next]
-        syncFullDeck(draft, card)
+        syncCard(card)
         changed.push(cardLabel(card))
       }
       return changed.length > 0 ? t("rank up: {{cards}}", { cards: changed.join(" ") }) : undefined
     }
     case "destroy": {
       const ids = new Set(targets.map((card) => card.id))
-      draft.hand = draft.hand.filter((card) => !ids.has(card.id))
-      draft.deckRemaining = draft.deckRemaining.filter((card) => !ids.has(card.id))
-      draft.fullDeck = draft.fullDeck.filter((card) => !ids.has(card.id))
+      if (tempHand) {
+        for (let i = tempHand.length - 1; i >= 0; i--) {
+          if (ids.has(tempHand[i]!.id)) tempHand.splice(i, 1)
+        }
+      } else {
+        draft.hand = draft.hand.filter((card) => !ids.has(card.id))
+        draft.deckRemaining = draft.deckRemaining.filter((card) => !ids.has(card.id))
+        draft.fullDeck = draft.fullDeck.filter((card) => !ids.has(card.id))
+      }
       // Jokers that react to destroyed cards.
       if (targets.length > 0) runJokerHooks(draft, "card-destroyed")
       return targets.length > 0 ? t("destroyed {{cards}}", { cards: targets.map(cardLabel).join(" ") }) : undefined
@@ -2420,7 +2463,7 @@ function applyConsumableEffect(
       source.edition = template.edition
       source.seal = template.seal
       source.effects = [...template.effects]
-      syncFullDeck(draft, source)
+      syncCard(source)
       return `${before} → ${cardLabel(source)}`
     }
     case "money-double": {
@@ -2476,7 +2519,7 @@ function applyConsumableEffect(
       for (const card of targets) {
         card.seal = effect.seal
         syncCardEffects(card)
-        syncFullDeck(draft, card)
+        syncCard(card)
       }
       return targets.length > 0
         ? t("{{seal}} on {{cards}}", { seal: t(`${effect.seal} Seal`), cards: targets.map(cardLabel).join(" ") })
@@ -2497,7 +2540,7 @@ function applyConsumableEffect(
       for (const card of targets) {
         card.edition = edition
         syncCardEffects(card)
-        syncFullDeck(draft, card)
+        syncCard(card)
       }
       return targets.length > 0 ? t(
         "{{label}} on {{cards}}",
@@ -2545,17 +2588,17 @@ function applyConsumableEffect(
       })
     }
     case "convert-all-suit": {
-      for (const card of draft.hand) {
+      for (const card of hand) {
         card.suit = effect.suit
-        syncFullDeck(draft, card)
+        syncCard(card)
       }
       return t("all hand cards → {{value}}", { value: t(effect.suit) })
     }
     case "convert-all-rank": {
-      for (const card of draft.hand) {
+      for (const card of hand) {
         card.rank = effect.rank
         card.chips = RANK_CHIPS[effect.rank]
-        syncFullDeck(draft, card)
+        syncCard(card)
       }
       return t("all hand cards → {{value}}", { value: t(effect.rank) })
     }
@@ -2569,12 +2612,14 @@ function applyConsumableEffect(
     }
     case "destroy-random": {
       const removed: string[] = []
-      for (let i = 0; i < effect.count && draft.hand.length > 0; i++) {
-        const index = Math.floor(Math.random() * draft.hand.length)
-        const [card] = draft.hand.splice(index, 1)
+      for (let i = 0; i < effect.count && hand.length > 0; i++) {
+        const index = Math.floor(Math.random() * hand.length)
+        const [card] = hand.splice(index, 1)
         if (card) {
-          draft.fullDeck = draft.fullDeck.filter((entry) => entry.id !== card.id)
-          draft.deckRemaining = draft.deckRemaining.filter((entry) => entry.id !== card.id)
+          if (!temporary) {
+            draft.fullDeck = draft.fullDeck.filter((entry) => entry.id !== card.id)
+            draft.deckRemaining = draft.deckRemaining.filter((entry) => entry.id !== card.id)
+          }
           removed.push(cardLabel(card))
         }
       }
@@ -3468,6 +3513,7 @@ export const balatroStore = {
           }
         }
         if (draft.phase === "playing") drawUpToHandSize(draft)
+        else resetRoundPiles(draft)
         phase = draft.phase
       }),
     )
@@ -3482,8 +3528,6 @@ export const balatroStore = {
       after.push({ role: "dealer", kind: "gameover", title: end.title, markdown: end.body })
     } else if (phase === "shop") {
       shop = formatShopMessage(state)
-    } else if (phase === "playing") {
-      after.push({ role: "dealer", kind: "hand", markdown: formatHandMessage(state) })
     }
 
     const result = formatPlayResult({
@@ -3508,6 +3552,7 @@ export const balatroStore = {
     const full = notices.length > 0 ? `${result}\n\n*${notices.join(" · ")}*` : result
     if (!cashOutSummary) {
       await streamMessages({ steps: revealSteps(full), final: full, follow: after })
+      if (phase === "playing") await streamNewHand()
       return { ok: true, ended }
     }
 
@@ -3540,7 +3585,6 @@ export const balatroStore = {
     const discardedIds = new Set(discarded.map((c) => c.id))
     pushMessage("user", t("/discard {{cards}}", { cards: discarded.map(cardLabel).join(" ") }))
 
-    let drawn: PlayingCard[] = []
     let purpleSeals = 0
     let hookLogs: string[] = []
     const firstDiscard = state.discardsUsed === 0
@@ -3595,20 +3639,13 @@ export const balatroStore = {
           draft.consumables.push({ ...tarot, id: `${tarot.id}-purple-${draft.discardsLeft}-${i}` })
         }
         draft.hand = draft.hand.filter((c) => !discardedIds.has(c.id))
-        drawn = drawUpToHandSize(draft)
+        drawUpToHandSize(draft)
       }),
     )
     const sealNote = purpleSeals > 0 ? t(" · Purple Seal → +{{count}} Tarot", { count: purpleSeals }) : ""
     const hookNote = hookLogs.length > 0 ? ` · ${hookLogs.join(" · ")}` : ""
     pushMessage("dealer", formatDiscardResult(discarded, state.discardsLeft) + sealNote + hookNote)
-    const pending = new Set(drawn.map((card) => card.id))
-    const visible = () => state.hand.filter((card) => !pending.has(card.id))
-    const steps: RevealStep[] = [{ content: formatHandMessage(state, visible()), delay: DEAL_DELAY }]
-    for (const card of drawn) {
-      pending.delete(card.id)
-      steps.push({ content: formatHandMessage(state, visible()), delay: DEAL_DELAY })
-    }
-    await streamMessages({ steps, final: formatHandMessage(state), message: { kind: "hand" } })
+    await streamNewHand()
     return { ok: true }
   },
 
@@ -3685,7 +3722,12 @@ export const balatroStore = {
         } else if (target.kind === "booster" && target.packKind) {
           const tempHand =
             target.packKind === "Arcana" || target.packKind === "Spectral"
-              ? sortCards(createDeck().slice(0, 8), draft.sortMode)
+              ? sortCards(
+                  shuffleCards(createDeck())
+                    .slice(0, 8)
+                    .map((card, index) => ({ ...card, id: `${target.id}-temp-${index}` })),
+                  draft.sortMode,
+                )
               : []
           // Pack sizes follow the original: 2 Spectral, 2 Buffoon, 3 otherwise;
           // Jumbo/Mega variants show 5 (or 4 for Buffoon / Spectral).
@@ -3830,6 +3872,8 @@ export const balatroStore = {
     }
 
     let done = false
+    let effectLog: string | undefined
+    let hookLogs: string[] = []
     setState(
       produce((draft) => {
         if (!draft.activePack) return
@@ -3840,8 +3884,16 @@ export const balatroStore = {
           draft.deckRemaining.push({ ...opt.playingCard, id: `${opt.playingCard.id}-${Date.now()}` })
           draft.fullDeck.push({ ...opt.playingCard, id: `${opt.playingCard.id}-deck-${Date.now()}` })
           growOnCardAdded(draft)
-        } else if (opt.name === "The Hermit") {
-          draft.money += Math.min(20, draft.money)
+        } else if (opt.consumable) {
+          // Tarot, Planet and Spectral picks are used immediately inside the pack.
+          effectLog = applyConsumableEffect(
+            draft,
+            opt.consumable.effect,
+            targetCardIds ?? [],
+            opt.consumable.name,
+            draft.activePack.tempHand,
+          )
+          hookLogs = runJokerHooks(draft, "consumable-used")
         }
         draft.activePack.pendingOption = undefined
         draft.activePack.remainingPicks -= 1
@@ -3855,7 +3907,9 @@ export const balatroStore = {
     )
 
     const suffix = targetCardIds?.length ? t(" on {{length}} card(s)", { length: targetCardIds.length }) : ""
-    pushMessage("dealer", formatLog(t("Pack: used/took **{{name}}**{{suffix}}", { name: itemName(opt), suffix: suffix })))
+    const log = effectLog ? ` · ${effectLog}` : opt.consumable ? ` (${t(opt.description)})` : ""
+    const hookNote = hookLogs.length > 0 ? ` · ${hookLogs.join(" · ")}` : ""
+    pushMessage("dealer", formatLog(t("Pack: used/took **{{name}}**{{suffix}}", { name: itemName(opt), suffix: suffix }) + log + hookNote))
     return { ok: true, done }
   },
 
