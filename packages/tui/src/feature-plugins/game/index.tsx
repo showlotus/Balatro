@@ -212,7 +212,8 @@ function BalatroSessionState(props: { context: Plugin.Context; sessionID: string
   createEffect(() => {
     if (!balatroStore.state.hasSave) return
     const deck = DECKS.find((entry) => entry.id === balatroStore.state.deckId)?.name ?? balatroStore.state.deckId
-    const title = untrack(() => t("Balatro · {{deck}} · Ante {{ante}}", { deck: t(deck), ante: balatroStore.state.ante }))
+    const ante = balatroStore.state.ante
+    const title = untrack(() => t("Balatro · {{deck}} · Ante {{ante}}", { deck: t(deck), ante }))
     void props.context.client.session.update({ sessionID, title }).catch(() => {})
   })
 

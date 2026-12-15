@@ -2992,7 +2992,10 @@ export const balatroStore = {
         draft.deckId = deckId
         draft.stakeId = stakeId
         draft.ante = 1
+        draft.maxAnte = 8
         draft.round = 1
+        draft.sortMode = "rank"
+        draft.rerollCost = 5
         draft.money = baseMoney
         draft.score = 0
         draft.handsLeft = maxHands
@@ -3819,20 +3822,24 @@ export const balatroStore = {
         draft.nextHandSizeBonus = 0
         runJokerHooks(draft, "shop-exit")
         retargetJokers(draft)
-        draft.round += 1
-        if (draft.currentBlindIndex >= 2) {
-          draft.ante += 1
-          draft.blinds = createBlinds(draft.ante)
-          draft.currentBlindIndex = 0
-          // Director's Cut / Retcon refill once per Ante.
-          draft.bossRerollsUsed = 0
-        } else {
-          draft.currentBlindIndex += 1
-          if (draft.blinds[draft.currentBlindIndex]) {
-            draft.blinds[draft.currentBlindIndex].status = "current"
+        // After Endless the next Ante's blinds are already built while the current blind is still
+        // "current"; /next then only reveals them instead of skipping past Small Blind.
+        if (draft.blinds[draft.currentBlindIndex]?.status !== "current") {
+          draft.round += 1
+          if (draft.currentBlindIndex >= 2) {
+            draft.ante += 1
+            draft.blinds = createBlinds(draft.ante)
+            draft.currentBlindIndex = 0
+            // Director's Cut / Retcon refill once per Ante.
+            draft.bossRerollsUsed = 0
+          } else {
+            draft.currentBlindIndex += 1
+            if (draft.blinds[draft.currentBlindIndex]) {
+              draft.blinds[draft.currentBlindIndex].status = "current"
+            }
           }
+          draft.targetScore = draft.blinds[draft.currentBlindIndex]?.target ?? draft.targetScore
         }
-        draft.targetScore = draft.blinds[draft.currentBlindIndex]?.target ?? draft.targetScore
         draft.phase = "blinds"
       }),
     )

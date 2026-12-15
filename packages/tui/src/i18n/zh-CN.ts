@@ -107,6 +107,7 @@ export const messages: Record<string, string> = {
   "Cannot reroll": "无法重掷",
   "Cannot continue": "无法继续",
   "Balatro · {{deck}} · Ante {{ante}}": "Balatro · {{deck}} · 底注 {{ante}}",
+  "New Game": "新对局",
 
   "Poker hands sc{suit}re Chips × Mult": "{suit} 牌型按筹码 × 倍率计分",
   "Beat each Blind bef{suit}re your Hands run out": "{suit} 在出牌次数用完前打败每个盲注",

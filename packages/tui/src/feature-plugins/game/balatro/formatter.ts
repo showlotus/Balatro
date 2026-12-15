@@ -1,5 +1,5 @@
 import { t } from "../../../i18n"
-import { RANK_ORDER, SUIT_ORDER, SUIT_SYMBOL } from "./data"
+import { DECKS, RANK_ORDER, STAKES, SUIT_ORDER, SUIT_SYMBOL } from "./data"
 import { resolveLimits } from "./limits"
 import type { BalatroState, CardEffectTag, PlayingCard, ShopItem, Suit } from "./types"
 
@@ -364,10 +364,12 @@ export function formatRunEnd(
   state: BalatroState,
 ): { title: string; body: string } {
   if (victory) {
+    const deck = DECKS.find((entry) => entry.id === state.deckId)?.name ?? state.deckId
+    const stake = STAKES.find((entry) => entry.id === state.stakeId)?.name ?? state.stakeId
     return {
       title: t("YOU WIN! Ante {{ante}} Cleared", { ante: state.maxAnte }),
       body: [
-        t("- Deck: **{{deck}}** · Stake: **{{stake}}**", { deck: state.deckId, stake: state.stakeId }),
+        t("- Deck: **{{deck}}** · Stake: **{{stake}}**", { deck: t(deck), stake: t(stake) }),
         t("- Final Score: **{{score}}**/{{target}}", { score: formatNumber(state.score), target: formatNumber(state.targetScore) }),
         t("- Money: **${{money}}**", { money: state.money }),
         "",

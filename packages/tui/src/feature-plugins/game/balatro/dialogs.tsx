@@ -245,6 +245,12 @@ export function createBalatroDialogs(context: Plugin.Context) {
               .then((ok) => {
                 if (ok) {
                   balatroStore.abandonRun()
+                  const route = context.ui.router.current()
+                  if (route.type === "session") {
+                    void context.client.session
+                      .update({ sessionID: route.sessionID, title: t("New Game") })
+                      .catch(() => {})
+                  }
                   context.ui.dialog.clear()
                   context.ui.router.navigate({ type: "home" })
                 } else {

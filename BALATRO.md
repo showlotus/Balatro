@@ -108,7 +108,7 @@
 | Continue Run | 副标题 `Ante 1/8 · Round 1`，右侧是金钱。选盲注阶段打开盲注弹窗，开卡包阶段打开卡包弹窗，其余阶段只关掉菜单 | 隐藏 |
 | New Run | 副标题 `Choose a Deck and Stake to start`。先确认 `Starting a new run abandons your current progress.`（`start` / `cancel`），确认后进入 Select Deck | 直接进入 Select Deck |
 | Help | 副标题 `Rules, commands and controls`。打开说明对话框，`enter` 或 `esc` 关闭后回到菜单 | 同左 |
-| Abandon Run | 副标题 `Clear current save and reset`。确认 `Abandon this run? Your save will be deleted.`（`abandon` / `cancel`），确认后清空这一局的存档并回到 Home，不写入对话流；这一局留在对局列表里，之后打开它会重新弹出牌组选择 | 隐藏 |
+| Abandon Run | 副标题 `Clear current save and reset`。确认 `Abandon this run? Your save will be deleted.`（`abandon` / `cancel`），确认后清空这一局的存档并回到 Home，不写入对话流，会话标题恢复为默认的 `New Game`；这一局留在对局列表里，之后打开它会重新弹出牌组选择 | 隐藏 |
 
 ### 5.2 选择牌组
 
@@ -141,7 +141,7 @@
 | Checkered Deck | Start with 26 Spades and 26 Hearts in deck | 无 |
 | Abandoned Deck | Start with no Face Cards in your deck | 无 |
 | Erratic Deck | All Ranks and Suits in deck are randomized | 无 |
-| Painted Deck | +2 hand size, +2 Joker slots | 无 |
+| Painted Deck | +2 hand size, -1 Joker slot | 无 |
 | Zodiac Deck | Start with the Tarot Merchant, Planet Merchant and Overstock vouchers | Vouchers |
 | Green Deck | $2 per remaining Hand and $1 per remaining Discard at end of round; no Interest | 结算 |
 | Plasma Deck | Balance Chips and Mult when scoring; larger Blind size | Scoring |
@@ -150,7 +150,7 @@
 | Magic Deck | Start with a voucher and 2 copies of a Tarot card | Vouchers |
 | Nebula Deck | Start with a voucher; -1 consumable slot | Vouchers |
 
-上表是原版的效果。本项目已实现全部 15 个，其中 Painted Deck 的实现是「+2 手牌、-1 小丑槽」，和上表不同，哪边是对的待确认。
+上表是原版的效果。本项目已实现全部 15 个。
 
 ### 5.3 选择挑战等级
 
@@ -664,7 +664,7 @@ Shop: `/buy` · `/reroll` · `/next round` │ Manage: `/jokers` · `/consumable
 
 ### 7.6 通关与无尽模式（Victory & Endless）
 
-- 打败 Ante 8 的 Boss Blind 后发通关气泡（绿框，标题居中；目前代码里第二行的牌组和赌注显示的是 id，待修）：
+- 打败 Ante 8 的 Boss Blind 后发通关气泡（绿框，标题居中）：
 
 ```markdown
 YOU WIN! Ante 8 Cleared
@@ -754,9 +754,6 @@ Run `/endless` to continue in Endless Mode · `/balatro` to start a new run.
 | P4 | **Boss Blind 补齐** | 28 / 28 | 已完成（面朝下相关效果改写为等价的终端规则） |
 | P5 | **无尽模式** | 已完成 | `/endless` 从 Victory 进入，每 8 个 Ante 扩展一次上限 |
 | P6 | **牌组补齐** | 15 / 16 | 缺 Challenge Deck（挑战模式专用，需先有挑战模式） |
-| — | **通关气泡的牌组与赌注** | 未修 | 第二行显示的是 id 而不是名称，见 7.6（2026-12-11 核对文档时发现） |
-| — | **Painted Deck 的规则** | 待确认 | 本项目是「+2 手牌、-1 小丑槽」，原版是「+2 手牌、+2 小丑槽」，见 5.2 |
-| — | **放弃后的对局标题** | 未修 | Abandon Run 之后这一局留在对局列表里，标题仍是旧的 `Balatro · 牌组 · Ante N`，看起来像还在进行中；标题只在对局有存档时才写（2026-12-11 做开局流程时发现） |
 
 ### 测试
 
@@ -770,3 +767,11 @@ Run `/endless` to continue in Endless Mode · `/balatro` to start a new run.
 - `expanded-jokers.test.ts` — 150 张小丑的完整性、条件 x-Mult、牌库计数、成长/衰减、retrigger、手牌规则、Boss 效果与无尽模式
 - `hand-scoring.test.ts` — 哪些牌参与计分（对子、两条、顺子、同花等的计分牌集合，Four Fingers 等手牌规则）
 - `command-availability.test.ts` — 命令在对局各阶段、各资源状态下的可用性（`canRunCommand`）
+- `deck.test.ts` — 牌堆归属与回合结算后的重置
+- `pack.test.ts` — 卡包选取、目标牌临时手牌与效果
+- `reveal.test.ts` — 出牌/弃牌后新手牌气泡的揭示顺序
+- `run-end.test.ts` — 通关气泡的牌组与挑战等级名称
+- `run-flow.test.ts` — 开局重置、三个盲注到下一底注、胜利与无尽、Game Over、跳过盲注
+- `input.test.ts` — 序号解析与出牌/弃牌/购买输入校验
+- `store-actions.test.ts` — 商店购买、小丑牌/消耗牌管理、选牌面板与排序
+- `save.test.ts` — 快照与恢复、旧存档升级、放弃对局
