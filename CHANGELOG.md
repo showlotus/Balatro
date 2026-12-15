@@ -1,4 +1,12 @@
 
+## [0.1.3](https://github.com/showlotus/Balatro/compare/v0.1.2...v0.1.3) (2026-12-15)
+
+
+### Bug Fixes
+
+* render the README demo video via GitHub's signed URL path ([58d9885](https://github.com/showlotus/Balatro/commit/58d98850089d6ac173b22b07496f3a21c6547f18))
+* show a screenshot instead of the video in the npm README ([dedbd61](https://github.com/showlotus/Balatro/commit/dedbd615cfe6a83a6666bb78c29397f6e31deae7))
+
 ## [0.1.2](https://github.com/showlotus/Balatro/compare/v0.1.1...v0.1.2) (2026-12-15)
 
 
