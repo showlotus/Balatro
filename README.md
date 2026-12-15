@@ -1,5 +1,3 @@
-<p></p>
-
 <p align="center">
   <img src="./logo-color.png" alt="balatro logo">
 </p>
