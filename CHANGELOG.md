@@ -1,4 +1,16 @@
 
+# [0.1.0](https://github.com/showlotus/Balatro/compare/v0.1.0-alpha.6...v0.1.0) (2026-12-15)
+
+
+### Bug Fixes
+
+* **tui:** repair run flow defects and add flow tests ([a94b863](https://github.com/showlotus/Balatro/commit/a94b86329dc99338da372398ee0d29fd4f99bd4a))
+
+
+### Features
+
+* **tui:** add opt-in sequence input setting ([c21fce6](https://github.com/showlotus/Balatro/commit/c21fce6cb51a5f7018166e8b9ef16bb588338369))
+
 # [0.1.0-alpha.6](https://github.com/showlotus/Balatro/compare/v0.1.0-alpha.5...v0.1.0-alpha.6) (2026-12-14)
 
 
