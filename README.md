@@ -9,8 +9,8 @@ tables into the conversation, while the current run, Jokers, consumables, and Ta
 the sidebar and status bar.
 
 <p align="center">
-  <video src="./res/demo-compress.mp4" alt="balatro gameplay demo" width="900" controls autoplay loop muted playsinline>
-    <a href="./res/demo-compress.mp4">Watch the gameplay demo</a>
+  <video src="https://github.com/user-attachments/assets/18eaf607-5c46-4028-97cb-ae3f5d1a38a4" alt="balatro gameplay demo" width="900" controls autoplay loop muted playsinline>
+    <a href="https://github.com/user-attachments/assets/18eaf607-5c46-4028-97cb-ae3f5d1a38a4">Watch the gameplay demo</a>
   </video>
 </p>
 
