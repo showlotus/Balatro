@@ -425,6 +425,7 @@ export function Session(props: {
     return isPlayCommand(prompt()?.current.text ?? "")
   })
   const railHand = createMemo(() => {
+    if (configState.data.game?.sequence_input !== true) return
     if (!playInput()) return
     return promptPlayHand(prompt()?.current.text ?? "", balatroStore.state.hand.length)
   })

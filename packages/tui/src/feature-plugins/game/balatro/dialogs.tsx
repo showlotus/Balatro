@@ -2,6 +2,7 @@ import { TextAttributes } from "@opentui/core"
 import { createMemo, createSignal } from "solid-js"
 import { useTerminalDimensions } from "@opentui/solid"
 import type { Plugin } from "@opencode/plugin/tui"
+import { useConfig } from "../../../config"
 import { Keymap } from "../../../context/keymap"
 import { useTheme } from "../../../context/theme"
 import { DialogHeader, DialogLayout, useDialog } from "../../../ui/dialog"
@@ -142,6 +143,8 @@ export function createBalatroDialogs(context: Plugin.Context) {
   function HelpDialog() {
     const dialog = useDialog()
     const theme = useTheme().surface("dialog")
+    const config = useConfig()
+    const sequenceInput = () => config.data.game?.sequence_input === true
 
     Keymap.createLayer(() => ({
       mode: "modal",
@@ -151,26 +154,31 @@ export function createBalatroDialogs(context: Plugin.Context) {
       ],
     }))
 
-    const help = [
-      t("Build poker hands to beat each Blind's Target before your Hands run out."),
-      "",
-      t("Blinds    Select the current Blind to start, or Skip it for a Tag."),
-      t("          Boss Blinds cannot be skipped."),
-      t("Score     Chips × Mult. Clear the Target to earn cash and open the Shop."),
-      t("Cards     /play and /discard take 1-5 cards; run them alone for a panel."),
-      t("          Shift+Tab switches hand sorting."),
-      t("Shop      /buy, /reroll and /next. Open booster packs from the Shop table."),
-      t("Jokers    /jokers to reorder or sell."),
-      t("Items     /consumables to use or sell."),
-      t("Blinds    /blinds reopens the blind select dialog."),
-    ].join("\n")
+    const help = () =>
+      [
+        t("Build poker hands to beat each Blind's Target before your Hands run out."),
+        "",
+        t("Blinds    Select the current Blind to start, or Skip it for a Tag."),
+        t("          Boss Blinds cannot be skipped."),
+        t("Score     Chips × Mult. Clear the Target to earn cash and open the Shop."),
+        sequenceInput()
+          ? t("Cards     /play and /discard take 1-5 cards; run them alone for a panel.")
+          : t("Cards     /play and /discard open the card selector."),
+        t("          Shift+Tab switches hand sorting."),
+        sequenceInput()
+          ? t("Shop      /buy, /reroll and /next. Open booster packs from the Shop table.")
+          : t("Shop      /buy, /reroll and /next. /buy opens the item selector; open packs from the Shop table."),
+        t("Jokers    /jokers to reorder or sell."),
+        t("Items     /consumables to use or sell."),
+        t("Blinds    /blinds reopens the blind select dialog."),
+      ].join("\n")
     return (
       <DialogLayout
         header={<DialogHeader title={t("Help")} closeLabel="esc" />}
         footer={{ actions: { primary: [{ title: t("ok"), key: "enter", onTrigger: () => dialog.clear() }] } }}
       >
         <text fg={theme.text.muted} wrapMode="word">
-          {help}
+          {help()}
         </text>
       </DialogLayout>
     )

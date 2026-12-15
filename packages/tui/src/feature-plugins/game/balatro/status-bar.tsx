@@ -1,5 +1,5 @@
 import { createMemo, createSignal, onCleanup, onMount, Show } from "solid-js"
-import { useNewDesigns } from "../../../config"
+import { useConfig, useNewDesigns } from "../../../config"
 import { usePromptRef } from "../../../context/prompt"
 import { parseSlashHead } from "../../../prompt/parse"
 import { useRoute } from "../../../context/route"
@@ -152,9 +152,11 @@ export function BalatroStatusBar(props: { sessionID?: string }) {
 export function BalatroPromptInfo() {
   const theme = useTheme()
   const newDesigns = useNewDesigns()
+  const config = useConfig()
   const prompt = usePromptRef()
   const route = useRoute()
   const state = balatroStore.state
+  const sequenceInput = () => config.data.game?.sequence_input === true
   const colors = () => gameColors(theme, newDesigns())
   const [ready, setReady] = createSignal(false)
   onMount(() => setReady(true))
@@ -165,6 +167,13 @@ export function BalatroPromptInfo() {
     const head = parseSlashHead(prompt.current?.current.text ?? "")
     const verb = head ? SELECTION_COMMANDS[head.name] : undefined
     if (!head || !verb) return
+    if (!sequenceInput()) {
+      if (head.arguments.trim() !== "") return
+      return {
+        text: t("Up to 5 cards · Enter opens the card selector"),
+        error: false,
+      }
+    }
     const indices = parseIndices(head.arguments, state.hand.length)
     if (indices === undefined) return { text: t("Usage: /{{command}} 1 2 3", { command: head.name }), error: true }
     if (indices.length === 0)

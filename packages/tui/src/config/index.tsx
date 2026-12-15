@@ -267,6 +267,13 @@ export const Info = Schema.Struct({
   language: Schema.optional(Schema.Literals(languages)).annotate({
     description: "Interface language; missing means English",
   }),
+  game: Schema.optional(
+    Schema.Struct({
+      sequence_input: Schema.optional(Schema.Boolean).annotate({
+        description: "Enter card numbers after /play, /discard and /buy instead of opening the selector",
+      }),
+    }),
+  ).annotate({ description: "Game input settings" }),
   cursor: Schema.optional(Cursor),
 })
 export type Info = Schema.Schema.Type<typeof Info>

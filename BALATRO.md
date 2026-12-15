@@ -17,7 +17,7 @@
 8. **手牌**：进入游戏后在对话流中以纵向表格展示当前手牌（每张牌一行，完整展示多效果介绍）；支持按点数（从大到小）或按花色（黑桃、红桃、梅花、方块，组内从大到小）排序，并提供快捷键 `shift+tab` 切换（出牌阶段、揭示动画不在播放时生效，选牌面板打开时也可用；这是唯一的排序快捷键）。
 9. **工作顺序**：先梳理清楚每个功能的触发动作与流转，再用假数据搭交互骨架，最后接入游戏逻辑。三步都已完成，剩余事项见第 8 节的待办。
 10. **落地位置**：Balatro 仓库。早期在 dsterm 仓库的 `feat/balatro` 分支上开发，2026-12-04 起以独立的 Balatro 仓库为准。
-11. **选牌**：支持在命令里直接写序号，也支持 question 式的多选。序号支持区间和混排，重叠取合集，超过 5 张拦下。详见 6.2。
+11. **选牌**：默认用 question 式的多选面板；在 `/settings` 开启 `Sequence input` 后也可以在命令里直接写序号。序号支持区间和混排，重叠取合集，超过 5 张拦下。详见 6.2。
 12. **命令命名与 Agent 作用域**：独立版只有一个 `Balatro` Agent（`id: "balatro"`）。命令作用域仅放行游戏命令（屏蔽其他内置斜杠命令与命令面板噪音），命令名一律不带前缀（`/play`、`/discard`、`/jokers`、`/consumables`、`/status`、`/buy`、`/reroll`、`/next`、`/blinds` 等），`/balatro` 作为菜单入口单独保留。作用域内输入未知 `/xxx` 拦截并弹 `Unknown balatro command`。
 13. **盲注选择**：用弹窗展示当前 Ante 的三个盲注，回合结束时自动打开，也可以用命令手动打开查看。列表按盲注分组，每个盲注下方是 Select 和 Skip。
 14. **Boss Blind 不可跳过**：这是本项目自己的规则，原版可以跳过。
@@ -26,7 +26,7 @@
 17. **常驻展示分工**：输入框下方的 status 栏（`prompt.footer` 槽位）单行展示小丑牌的数量与名称以及消耗牌的数量与名称，选盲注阶段换成当前盲注和目标的提示；sidebar（`sidebar.content` 槽位）分区块展示小丑牌详情、消耗牌详情、已拿到的 Tags 与牌型等级。各区块支持折叠，没有内容时显示数量和 `None`；整个 sidebar 只在没有进行中对局时隐藏。
 18. **小丑牌管理**：只保留 `/jokers` 打开小丑牌列表弹窗，在弹窗内支持直接移动顺序和售出，不单独提供移动/售出的命令行快捷方式；售出需二次确认（连按两次 `backspace` 或 `delete`，该行显示 `Press backspace/delete again to confirm sell`）。
 19. **牌型等级**：展示在 sidebar 中（`sidebar.content` 槽位，支持折叠），列出各牌型等级、基础 Chips × Mult 与打出次数，不单独设 `/hands` 弹窗。
-20. **商店**：打败盲注后自动结算，随后在对话流里发一条商店气泡（Markdown 表格），不再保留 `/cashout` 一步，也不提供手动打开商店的命令（无 `/shop`）。购买、重掷（Reroll）、进入下一轮都用命令：`/buy <序号>`、`/reroll`、`/next`；`/buy` 不带序号时打开购买面板。详见 7.1。
+20. **商店**：打败盲注后自动结算，随后在对话流里发一条商店气泡（Markdown 表格），不再保留 `/cashout` 一步，也不提供手动打开商店的命令（无 `/shop`）。购买、重掷（Reroll）、进入下一轮都用命令：`/buy`、`/reroll`、`/next`；默认 `/buy` 打开购买面板，开启 `Sequence input` 后也可 `/buy <序号>`。详见 7.1。
 21. **补牌**：出牌或弃牌后，本轮未结束就自动从牌库补抽到手牌上限，并发最新的手牌气泡。详见 6.3。
 22. **手牌状态**：当前手牌数与上限、剩余出牌和弃牌次数放在手牌气泡的表格下方，不重复放到 sidebar；输入框里另有一行常驻状态（底注、盲注、剩余出牌 / 弃牌、得分、金钱），见 6.4。
 23. **开卡包**：买下卡包后打开开卡包弹窗，选满或跳过后关闭弹窗，回到对话流里的商店气泡；Arcana / Spectral 包在弹窗顶部紧凑展示从牌堆抽出的临时手牌，选定需目标牌的消耗牌后原地切到临时手牌多选界面。详见 7.2。
@@ -39,7 +39,7 @@
 ## 2. 计划中的实现结构（提案）
 
 - 以内置 feature plugin 的形式实现，代码放在 `packages/tui/src/feature-plugins/game/`，在 `plugin/builtins.ts` 注册。
-- 带参数的命令（`/play`、`/discard`、`/buy`）声明 `arguments: true`，在本地执行；没有参数的命令不声明，否则要按两次回车才执行。
+- `/play`、`/discard`、`/buy` 是否声明 `arguments: true` 由 `/settings` 的 `game.sequence_input` 开关决定：默认关闭，命令不接受序号，斜杠补全选中后立即执行并打开选牌或购买面板；开启后声明 `arguments: true`，补全插入 `/play ` 等待输入序号，单独执行仍打开面板。其他无参数命令照旧不声明，否则要按两次回车才执行。
 - 游戏状态保存在 TUI 本地，不依赖 service。
 - 存档：一会话一局，每个会话各存一份（`record.<sessionID>`）。内容是整个游戏状态去掉运行时字段（揭示动画、选牌面板）后的本地 JSON，经插件 API 的 `context.storage` 写入，包含对话流里的游戏气泡。状态变化后的下一轮事件循环写入，同一轮里的多次变化合并成一次；揭示动画播放中不写，结束后写一次；离开这个会话时（切换对局或回 Home）再写一次。
 - 宿主侧的改动：
@@ -258,8 +258,8 @@ Markdown 元素的用法：
 | 命令 | 生效状态 | 作用 | 下一步 |
 |---|---|---|---|
 | `/blinds` | 对局中（Game Over 和通关后除外） | 打开盲注弹窗。Blind select 时可以操作，其余状态只读 | `esc` 关闭 |
-| `/play <序号>` | Playing | 出牌，1 到 5 张 | 结果气泡和新手牌气泡；达标则自动结算并发结算气泡和商店气泡 |
-| `/discard <序号>` | Playing | 弃牌，1 到 5 张 | 结果气泡和新手牌气泡 |
+| `/play` | Playing | 打开选牌面板出牌，1 到 5 张；开启 `Sequence input` 时也可写 `/play <序号>` | 结果气泡和新手牌气泡；达标则自动结算并发结算气泡和商店气泡 |
+| `/discard` | Playing | 打开选牌面板弃牌，1 到 5 张；开启 `Sequence input` 时也可写 `/discard <序号>` | 结果气泡和新手牌气泡 |
 
 盲注的出战与跳过只在盲注弹窗里操作：不提供绕过弹窗的命令，避免避开唯一的决策界面。
 
@@ -358,13 +358,15 @@ Ante 中段，Small Blind 已打败、Big Blind 已跳过时，行不变，只�
 
 已确认：
 
-- 选牌支持两种方式：在命令里直接写序号，或者用 question 式的多选。
+- 默认通过 question 式的多选面板选牌；在 `/settings` 开启 `Sequence input`（配置键 `game.sequence_input`）后，也可以在命令里直接写序号。
 - 序号支持区间，例如 `1-4` 选中序号 1 到 4 之间的所有牌，含两端。
 - 支持多个区间，也支持区间和单个序号混排，例如 `1-3 5-9`、`1 3-5`。
 - 多个区间或序号有重叠时取合集。
 - 合并后超过 5 张时拦下。
 
 出牌和弃牌共用这套规则，命令是 `/play` 和 `/discard`。序号指最新一条手牌气泡里 `#` 列的数字，所以排序变化后序号也随之变化。
+
+输入方式开关：默认关闭（`~/.config/balatro/cli.json` 不写或 `game.sequence_input: false`）。关闭时 `/play`、`/discard`、`/buy` 不接受参数，选中命令或单独执行会直接打开选牌 / 购买面板；手输 `/play 1-4` 会落到 `Unknown balatro command`，输入框下方也不再显示序号预览，Help 文案对应改为打开面板。开启后恢复下面的序号写法，以及补全插入 `/play ` 等待输入序号的行为。
 
 #### 序号写法
 
@@ -394,7 +396,7 @@ Ante 中段，Small Blind 已打败、Big Blind 已跳过时，行不变，只�
 
 已确认采用这种方式。面板最初照 question 表单的多选设计；下面是当前的实现（2026-12-11 按代码核对），按键与最初的设计不同：
 
-- 触发：`/play` 或 `/discard` 不带参数时打开面板。
+- 触发：关闭 `Sequence input` 时 `/play` 或 `/discard` 总是打开面板；开启时 `/play` 或 `/discard` 不带参数时打开面板。
 - 位置：照 question 表单的做法，出现时替换输入框，对话流不受影响。面板组件是 `feature-plugins/game/balatro/card-select-panel.tsx`。
 - 牌只有一行，不分行、不带序号：每张牌是选中标记（`○` 未选、`●` 已选）加牌面，顺序与最新一条手牌气泡一致。
 - 光标不画在面板里，而是标在对话流最新一条手牌气泡的 `#` 列：光标所在的牌显示 `▶`，已选的牌显示 `●`，两者重合时显示 `▶`。
@@ -460,7 +462,7 @@ Ante 中段，Small Blind 已打败、Big Blind 已跳过时，行不变，只�
 
 - 对话流里：每条出牌结果末尾的得分算式，以及手牌气泡表格下方的状态行（`Hand 当前/上限`、`Hands`、`Discards`、`Score`、`Money`，格式见 5.4）。
 - 输入框里：`prompt.metadata` 槽位常驻一行状态。出牌阶段是 `Ante 1/8 · Small Blind · Hands 4/4 · Discards 3/3 · 0/300 · $14`，选盲注阶段是 `Ante 1/8 · Small Blind · Target 300`，商店是 `Ante 1/8 · Shop · $14`，开卡包时是 `Ante 1/8 · Pack: Arcana Pack`，Game Over 是 `Ante 1/8 · Game Over`，通关后是 `Ante 1/8 · Victory`。没有进行中对局时不显示。
-- 输入带序号的 `/play 1 2` 时，这一行换成预览 `Play K♠ Q♠ · Pair · 32 × 2 = +64`（弃牌是 `Discard K♠ Q♠ · 2/3 left`）；只输入 `/play` 时显示 `Up to 5 cards · Enter opens the card selector`，序号写错显示 `Usage: /play 1 2 3`。
+- 开启 `Sequence input` 时，输入带序号的 `/play 1 2` 会让这一行换成预览 `Play K♠ Q♠ · Pair · 32 × 2 = +64`（弃牌是 `Discard K♠ Q♠ · 2/3 left`）；只输入 `/play` 时显示 `Up to 5 cards · Enter opens the card selector`，序号写错显示 `Usage: /play 1 2 3`。关闭该开关时，只有裸 `/play` / `/discard` 显示 `Up to 5 cards · Enter opens the card selector`，带参数不显示预览。
 - Boss 对局只把盲注名换成 Boss 名称，效果在盲注弹窗里查看。
 - sidebar 放小丑牌详情、消耗牌详情、Tags 和牌型等级；输入框下方的 status 栏（`prompt.footer` 槽位）放小丑牌与消耗牌的数量和名称，选盲注阶段换成 `Ante 1/8 · Small Blind · Target 300 · /blinds to choose`。
 
@@ -528,7 +530,8 @@ Run `/balatro` to start a new run.
 
 | 情况 | 提示 |
 |---|---|
-| `/play`、`/discard` 后面跟的不是序号 | `Open the card selector with /play`（弃牌时是 `/discard`） |
+| 开启 `Sequence input` 时 `/play`、`/discard` 后面跟的不是序号 | `Open the card selector with /play`（弃牌时是 `/discard`） |
+| 关闭 `Sequence input` 时在命令后写参数（如 `/play 1-4`） | `Unknown balatro command` |
 | 序号超出范围 | `Card 9 is out of range (1-8)` |
 | 超过 5 张 | `You can play up to 5 cards` |
 | 揭示动画播放中出牌或弃牌 | `Animation in progress` |
@@ -536,7 +539,7 @@ Run `/balatro` to start a new run.
 | 没有出牌或弃牌次数 | `No hands remaining` / `No discards remaining` |
 | 选牌面板空选提交 | `Select at least 1 card` |
 | Boss 的限制 | 由规则给出，例如 `The Psychic: must play exactly 5 cards`、`The Eye: Pair was already played this round`、`The Mouth: only Pair is allowed this round` |
-| `/buy` 后面跟的不是序号 | `Open the item selector with /buy` |
+| 开启 `Sequence input` 时 `/buy` 后面跟的不是序号 | `Open the item selector with /buy` |
 | 钱不够（购买、重掷、重掷 Boss） | `Need $5` |
 | 不在商店 | `Shop is not open` |
 | 没有可用的手牌目标 | 弹窗 `No hand to target`，正文 `Play a blind first.` |
@@ -557,7 +560,7 @@ Run `/balatro` to start a new run.
 | `/status` | 对局中（含 Game Over） | 打开只读总览 `Run Status`：Deck & Stake、Progress（Ante / Round）、Score、Money、Hands / Discards、Deck Remaining、Play time、Total play time | `esc` 关闭 |
 | `/deck` | 对局中（含 Game Over），且在会话页面 | 打开全屏牌组查看，按花色分组列出整副牌和每张牌所在的牌堆（Hand / Draw / Played）；已打出的行文字淡化显示，回合结算后手牌清空、整副牌回到牌堆（Hand 0 · Draw N · Played 0） | `tab` / `shift+tab` / `←→` 切换花色页，`↑↓` 滚动，`esc` 关闭 |
 | `/endless` | Victory | 进入无尽模式（Ante 9+，每 8 个 Ante 扩展一次上限） | 照常自动结算并进入商店 |
-| `/buy <序号>` | Shop 且货架有未售商品 | 购买对应序号的商品，可以写多个；不带序号时打开购买面板 | 原地更新商店气泡；买下卡包时打开开卡包弹窗 |
+| `/buy` | Shop 且货架有未售商品 | 打开购买面板；开启 `Sequence input` 时也可写 `/buy <序号>` 直接购买对应序号的商品，可以写多个 | 原地更新商店气泡；买下卡包时打开开卡包弹窗 |
 | `/reroll` | Shop | 重掷商店的 Cards 分组 | 原地更新商店气泡 |
 | `/next` | Shop 或 Blind select | 离开商店进入下一个 Blind select；在 Blind select 时重新打开盲注弹窗 | 打开盲注弹窗 |
 
@@ -570,7 +573,7 @@ Run `/balatro` to start a new run.
 - 打败盲注后自动结算并进入 Shop，随后在对话流里发一条商店气泡；**不允许在游戏过程中主动打开**，不提供 `/shop` 命令。
 - 商店气泡是一张 Markdown 表格，列出未售出的商品：序号、名称、类型（Card / Voucher / Booster）、价格和完整效果。钱不够或没有空卡槽的商品仍然列出，在效果后面注明买不了的原因。
 - 购买、重掷、进入下一轮都用命令完成：`/buy`、`/reroll`、`/next`。购买和重掷后原地更新最新一条商店气泡，不追加新气泡。
-- `/buy` 不带序号时打开购买面板。面板与 6.2 的选牌面板是同一套交互，列出未售出的商品和价格。
+- 默认 `/buy` 打开购买面板；开启 `Sequence input` 后也可写 `/buy <序号>`。面板与 6.2 的选牌面板是同一套交互，列出未售出的商品和价格。
 - 买下卡包时打开开卡包弹窗，见 7.2；选满或跳过后关闭弹窗，商店气泡仍在对话流里。
 
 商店最初设计为不可关闭的分组弹窗，2026-12-04 确认改为对话流气泡加命令。下面是当前的实际内容（2026-12-11 按代码核对；气泡带标题 `Shop`，表格渲染后带框线）：
@@ -589,7 +592,7 @@ Shop: `/buy` · `/reroll` · `/next round` │ Manage: `/jokers` · `/consumable
 
 规则：
 
-- **购买**：`/buy <序号>` 买下对应序号的商品，这一行从商店气泡里移除，金钱和持有数同步更新。可以一次写多个序号，按顺序购买；被拦下或买下卡包时停止，买下卡包时打开开卡包弹窗，见 7.2。没有空卡槽（Joker 槽位已满买 Joker，或 Consumable 槽位已满买消耗牌）或钱不够时**禁止购买**，只弹提示、不扣钱。
+- **购买**：默认在 `/buy` 打开的购买面板里选择商品；开启 `Sequence input` 时 `/buy <序号>` 买下对应序号的商品。买下后这一行从商店气泡里移除，金钱和持有数同步更新。序号可以一次写多个，按顺序购买；被拦下或买下卡包时停止，买下卡包时打开开卡包弹窗，见 7.2。没有空卡槽（Joker 槽位已满买 Joker，或 Consumable 槽位已满买消耗牌）或钱不够时**禁止购买**，只弹提示、不扣钱。
 - **重掷**：`/reroll` 只刷新 Cards 分组，Voucher 和 Booster Packs 不变。费用从 `$5` 起，每重掷一次 `+$1`，离开商店后重置。钱不够时弹 `Need $N`。
 - **腾卡槽 / 管理牌组**：`/jokers` 打开 `Jokers` 弹窗（7.3），`/consumables` 打开 `Consumables` 弹窗（7.4）；售出、调序、使用后金钱与槽位数同步更新，按 `esc` 关闭弹窗回到商店气泡。
 - **进入下一轮**：`/next` 进入 Blind select 并自动打开盲注弹窗，不写入对话流。
@@ -727,6 +730,7 @@ Run `/endless` to continue in Endless Mode · `/balatro` to start a new run.
 - 全屏牌组查看（`/deck`）：按花色分组，列出整副牌和每张牌所在的牌堆；已打出的行文字淡化显示，回合结算后重置牌堆状态（手牌清空、整副牌回到牌堆）
 - 游玩时长：`/status` 里显示本局和累计的游玩时间，分钟向下取整；只在实际操作时计时（对局进行中、按键后 5 分钟内、窗口没有失焦）
 - 多语言：默认英文，`/settings` 可切到简体中文，见下文「多语言」
+- 输入方式：`/settings` 的 `Sequence input`（`game.sequence_input`，默认关闭）控制 `/play`、`/discard`、`/buy` 是否接受序号参数，见下文「输入方式」
 - 开局入口：Home 上按回车先选牌组和挑战等级，选定后才新建对局并进入对话页；没有存档的对局页不会停在空白状态，Abandon Run 之后回到 Home，见 5.2
 
 ### 多语言
@@ -743,6 +747,14 @@ Run `/endless` to continue in Endless Mode · `/balatro` to start a new run.
 - **中文排版**：中文一个字占两格，侧边栏的牌型行、弹窗里的描述、对话流表格的列宽和着色匹配都按显示宽度处理。牌型判定仍然用英文名，只在显示时翻译；着色对中英文都识别，存档里的旧消息不会因为切换语言而丢颜色。
 - **不翻译**：命令名、按键名（`esc`、`enter`）、主题名、品牌名 `Balatro`、语言选项的标签。没有改过名的对局在对局列表里显示为 `New game - <时间>`，这一句是显示时翻译的。
 - **已知问题**：弹窗打开时背景里的中文会被抹成空格，见第 3 节的已知风险。
+
+### 输入方式
+
+2026-12-15 实现，默认关闭。
+
+- **设置**：`/settings` 的 `Sequence input`，配置键 `game.sequence_input`，写入 `~/.config/balatro/cli.json`；不写或 `false` 为关闭，`true` 为开启。改动即时生效，无需重启。
+- **关闭（默认）**：`/play`、`/discard`、`/buy` 不接受序号参数；斜杠补全选中命令后直接执行并打开选牌 / 购买面板，单独输入命令回车也会打开面板。手输 `/play 1-4` 会落到 `Unknown balatro command`；输入框下方不再解析或预览序号，滚动条的手牌预览也不显示；Help 文案改为打开面板。
+- **开启**：恢复 6.2 的序号写法（`/play 1-4` 等）和补全插入 `/play ` 等待输入序号的旧行为，预览与 Help 文案同步恢复。
 
 ### 待办
 
@@ -767,6 +779,7 @@ Run `/endless` to continue in Endless Mode · `/balatro` to start a new run.
 - `expanded-jokers.test.ts` — 150 张小丑的完整性、条件 x-Mult、牌库计数、成长/衰减、retrigger、手牌规则、Boss 效果与无尽模式
 - `hand-scoring.test.ts` — 哪些牌参与计分（对子、两条、顺子、同花等的计分牌集合，Four Fingers 等手牌规则）
 - `command-availability.test.ts` — 命令在对局各阶段、各资源状态下的可用性（`canRunCommand`）
+- `sequence-input.test.ts` — 斜杠元数据随序列输入开关变化（关闭时不声明 `arguments`）
 - `deck.test.ts` — 牌堆归属与回合结算后的重置
 - `pack.test.ts` — 卡包选取、目标牌临时手牌与效果
 - `reveal.test.ts` — 出牌/弃牌后新手牌气泡的揭示顺序

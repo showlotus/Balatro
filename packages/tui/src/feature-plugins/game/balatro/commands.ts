@@ -1,6 +1,17 @@
 import type { BalatroState } from "./types"
 
 /**
+ * Slash metadata for the selection commands. Argument input is opt-in: when it
+ * is off, completing the command runs it directly instead of inserting `/play `.
+ */
+export function selectionSlash(
+  name: "play" | "discard" | "buy",
+  sequenceInput: boolean,
+): { name: string; arguments?: true } {
+  return sequenceInput ? { name, arguments: true } : { name }
+}
+
+/**
  * Whether a command can do anything in the given state. The plugin feeds this
  * into each command's `enabled`, so unusable commands disappear from the
  * slash autocomplete and the command palette instead of failing on trigger.

@@ -382,6 +382,16 @@ export const settings: Setting[] = [
     keywords: ["selection", "clipboard"],
   },
   {
+    title: "Sequence input",
+    category: "Game",
+    path: ["game", "sequence_input"],
+    description: "Enter card numbers after /play, /discard and /buy instead of opening the selector",
+    default: false,
+    values: [false, true],
+    labels: ["off", "on"],
+    keywords: ["card sequence", "numbers", "selector"],
+  },
+  {
     title: "Developer tools",
     category: "Debug",
     path: ["debug", "devtools"],

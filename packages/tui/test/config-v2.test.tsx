@@ -30,6 +30,12 @@ test("validates mini replay and work spinner settings", () => {
   expect(() => decodeInfo({ mini: { work_spinner: "unknown" } })).toThrow()
 })
 
+test("validates the game sequence input setting", () => {
+  expect(decodeInfo({ game: { sequence_input: true } })).toEqual({ game: { sequence_input: true } })
+  expect(decodeInfo({ game: { sequence_input: false } })).toEqual({ game: { sequence_input: false } })
+  expect(() => decodeInfo({ game: { sequence_input: "on" } })).toThrow()
+})
+
 test("validates the session tabs setting", () => {
   const decode = Schema.decodeUnknownSync(Info)
 

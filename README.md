@@ -33,6 +33,7 @@ being filled in.
 - Global session list, independent of the directory you start from.
 - Theme-aware hand colors on the prompt border and sidebar hand-level dots.
 - English and Simplified Chinese interfaces, switched at runtime from `/settings`.
+- Card selector by default, with optional numbered card sequence input (`/play 1-4`, `/discard 1-2`, `/buy 1`) enabled from `/settings`.
 - Command-only play: game actions are local slash commands and never sent to a model.
 
 > The game is inspired by **Balatro**. This is an unofficial fan project and is not affiliated
@@ -76,6 +77,8 @@ once the stake is chosen, so backing out leaves no empty session behind. Inside 
 | `/endless` | Victory | Carry the won run into Endless Mode |
 
 Commands that cannot act in the current state are hidden from slash completion and the command palette, so only usable entries are offered.
+
+By default, `/play`, `/discard`, and `/buy` open their selector panels. Enable `Sequence input` in `/settings` (saved as `game.sequence_input` in `~/.config/balatro/cli.json`) to pass numbers directly after the command, such as `/play 1-4` or `/buy 1`, and enable previews under the composer while typing.
 
 ### Controls
 

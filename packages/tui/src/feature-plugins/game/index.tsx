@@ -1,6 +1,7 @@
 import { Plugin } from "@opencode/plugin/tui"
 import { onBlur, onFocus } from "@opentui/solid"
 import { createEffect, on, onCleanup, onMount, Show, untrack } from "solid-js"
+import { useConfig } from "../../config"
 import { registerCommandScope, type CommandOverride } from "../../context/command-scope"
 import { Keymap, MODE } from "../../context/keymap"
 import { useClient } from "../../context/client"
@@ -8,7 +9,7 @@ import { useData } from "../../context/data"
 import { useLocal } from "../../context/local"
 import { t } from "../../i18n"
 import { useToast } from "../../ui/toast"
-import { canRunCommand } from "./balatro/commands"
+import { canRunCommand, selectionSlash } from "./balatro/commands"
 import { BalatroDeckPanel } from "./balatro/deck-panel"
 import { createBalatroDialogs } from "./balatro/dialogs"
 import {
@@ -110,6 +111,7 @@ const BALATRO_DISABLED_COMMANDS = new Set([
 ])
 const BALATRO_ALLOWED_SETTINGS = new Set([
   "language",
+  "game.sequence_input",
   "theme.name",
   "theme.mode",
   "animations",
@@ -277,6 +279,8 @@ export default Plugin.define({
         const local = useLocal()
         const toast = useToast()
         const keymap = Keymap.use()
+        const config = useConfig()
+        const sequenceInput = () => config.data.game?.sequence_input === true
 
         const unregisterScope = registerCommandScope(BALATRO_AGENT_ID, {
           filter: (command) =>
@@ -444,9 +448,13 @@ export default Plugin.define({
               description: "Open the card selector to play cards",
               group: "Balatro",
               palette: true,
-              slash: { name: "play", arguments: true },
+              slash: selectionSlash("play", sequenceInput()),
               enabled: can("balatro.play"),
               async run(input) {
+                if (!sequenceInput()) {
+                  balatroStore.openCardSelect("play")
+                  return
+                }
                 const indices = parseIndices(input, balatroStore.state.hand.length)
                 if (indices === undefined) {
                   toast.show({ message: t("Open the card selector with /play"), variant: "warning" })
@@ -468,9 +476,13 @@ export default Plugin.define({
               description: "Open the item selector",
               group: "Balatro",
               palette: true,
-              slash: { name: "buy", arguments: true },
+              slash: selectionSlash("buy", sequenceInput()),
               enabled: can("balatro.buy"),
               run(input) {
+                if (!sequenceInput()) {
+                  balatroStore.openCardSelect("buy")
+                  return
+                }
                 const indices = parseIndices(
                   input,
                   balatroStore.state.shopItems.filter((item) => !item.sold).length,
@@ -542,9 +554,13 @@ export default Plugin.define({
               description: "Open the card selector to discard cards",
               group: "Balatro",
               palette: true,
-              slash: { name: "discard", arguments: true },
+              slash: selectionSlash("discard", sequenceInput()),
               enabled: can("balatro.discard"),
               async run(input) {
+                if (!sequenceInput()) {
+                  balatroStore.openCardSelect("discard")
+                  return
+                }
                 const indices = parseIndices(input, balatroStore.state.hand.length)
                 if (indices === undefined) {
                   toast.show({ message: t("Open the card selector with /discard"), variant: "warning" })

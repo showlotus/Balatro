@@ -7,6 +7,12 @@ export const messages: Record<string, string> = {
 
   "Language": "语言",
   "Language used across the interface": "界面使用的语言",
+  "Sequence input": "序列输入",
+  "Enter card numbers after /play, /discard and /buy instead of opening the selector":
+    "在 /play、/discard 和 /buy 中直接输入序号，而不是打开选择面板",
+  "card sequence": "卡牌序列",
+  "numbers": "序号",
+  "selector": "选择面板",
   "locale": "语言",
   "Appearance": "外观",
   "Session": "对局",
@@ -159,8 +165,11 @@ export const messages: Record<string, string> = {
   "          Boss Blinds cannot be skipped.": "          Boss 盲注不可跳过。",
   "Score     Chips × Mult. Clear the Target to earn cash and open the Shop.": "得分      筹码 × 倍率。达到目标分数即可获得资金并打开商店。",
   "Cards     /play and /discard take 1-5 cards; run them alone for a panel.": "卡牌      /play 和 /discard 可指定 1-5 张牌；不带序号则打开选牌面板。",
+  "Cards     /play and /discard open the card selector.": "卡牌      /play 和 /discard 打开选牌面板。",
   "          Shift+Tab switches hand sorting.": "          Shift+Tab 切换手牌排序。",
   "Shop      /buy, /reroll and /next. Open booster packs from the Shop table.": "商店      /buy、/reroll 和 /next。在商店表格里打开补充包。",
+  "Shop      /buy, /reroll and /next. /buy opens the item selector; open packs from the Shop table.":
+    "商店      /buy、/reroll 和 /next。/buy 打开购买面板；在商店表格里打开补充包。",
   "Jokers    /jokers to reorder or sell.": "小丑牌    /jokers 调整顺序或售出。",
   "Items     /consumables to use or sell.": "消耗牌    /consumables 使用或售出。",
   "Blinds    /blinds reopens the blind select dialog.": "盲注      /blinds 重新打开盲注选择弹窗。",
