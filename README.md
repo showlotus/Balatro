@@ -11,8 +11,14 @@ consumables, and Tags stay visible in the sidebar and status bar.
 
 Everything runs on your machine. There is no model, API key, or remote service involved.
 
-<p align="center">
+<!-- <p align="center">
   <img src="./res/screen.png" alt="balatro gameplay screenshot" width="900">
+</p> -->
+
+<p align="center">
+  <video src="./res/demo.mp4" alt="balatro gameplay demo" width="900" controls autoplay loop muted playsinline>
+    <a href="./res/demo.mp4">Watch the gameplay demo</a>
+  </video>
 </p>
 
 This is an early playable build. The run loop, economy, shop, Jokers, consumables, booster packs,
