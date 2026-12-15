@@ -24,8 +24,12 @@ if (existsSync(readme)) {
       'src="https://raw.githubusercontent.com/showlotus/balatro/main/logo-color.png"',
     )
     .replaceAll(
-      'src="./res/screen.png"',
-      'src="https://raw.githubusercontent.com/showlotus/balatro/main/res/screen.png"',
+      'src="./res/demo-compress.mp4"',
+      'src="https://raw.githubusercontent.com/showlotus/balatro/main/res/demo-compress.mp4"',
+    )
+    .replaceAll(
+      'href="./res/demo-compress.mp4"',
+      'href="https://raw.githubusercontent.com/showlotus/balatro/main/res/demo-compress.mp4"',
     )
   if (npmReadme === source) throw new Error(`README images are missing: ${readme}`)
   await Bun.write(path.join(root, "@showlotus/balatro", "README.md"), npmReadme)

@@ -4,20 +4,13 @@
 
 <p align="center"><i>Play Balatro in your terminal.</i></p>
 
-`balatro` is a local, chat-style roguelike deckbuilder built on the
-[opencode](https://github.com/sst/opencode) TUI. Runs happen inside normal sessions: the dealer
-posts hand, shop, and settlement tables into the conversation, while the current run, Jokers,
-consumables, and Tags stay visible in the sidebar and status bar.
-
-Everything runs on your machine. There is no model, API key, or remote service involved.
-
-<!-- <p align="center">
-  <img src="./res/screen.png" alt="balatro gameplay screenshot" width="900">
-</p> -->
+`balatro` is a local, terminal roguelike deckbuilder. The dealer posts hand, shop, and settlement
+tables into the conversation, while the current run, Jokers, consumables, and Tags stay visible in
+the sidebar and status bar.
 
 <p align="center">
-  <video src="./res/demo.mp4" alt="balatro gameplay demo" width="900" controls autoplay loop muted playsinline>
-    <a href="./res/demo.mp4">Watch the gameplay demo</a>
+  <video src="./res/demo-compress.mp4" alt="balatro gameplay demo" width="900" controls autoplay loop muted playsinline>
+    <a href="./res/demo-compress.mp4">Watch the gameplay demo</a>
   </video>
 </p>
 
@@ -33,12 +26,10 @@ being filled in.
 - Poker hand evaluation with Chip × Mult scoring and animated settlement tables.
 - Jokers and Tarot / Planet / Spectral consumables, including reorder, use, and sell actions.
 - A shop with cards, vouchers, booster packs, rerolls, and pack-opening flows.
-- Per-session saves: one run per session, restored when you return to that session.
-- Global session list, independent of the directory you start from.
+- Local saves that restore a run when you come back to it.
 - Theme-aware hand colors on the prompt border and sidebar hand-level dots.
 - English and Simplified Chinese interfaces, switched at runtime from `/settings`.
 - Card selector by default, with optional numbered card sequence input (`/play 1-4`, `/discard 1-2`, `/buy 1`) enabled from `/settings`.
-- Command-only play: game actions are local slash commands and never sent to a model.
 
 > The game is inspired by **Balatro**. This is an unofficial fan project and is not affiliated
 > with Balatro's creators or publishers.
@@ -59,8 +50,7 @@ npm install -g @showlotus/balatro
 balatro
 ```
 
-Press `Enter` on the home screen, then pick a deck and a stake. The run starts in a new session
-once the stake is chosen, so backing out leaves no empty session behind. Inside a run, the
+Press `Enter` on the home screen, then pick a deck and a stake to start a run. Inside a run, the
 `/balatro` command opens the game menu.
 
 ### Commands
@@ -70,7 +60,7 @@ once the stake is chosen, so backing out leaves no empty session behind. Inside 
 | `/balatro` | Any time | Open the game menu: Continue Run, New Run, Help, Abandon Run. On the home screen it starts a new game instead |
 | `/play` | Playing | Open the card selector to play 1–5 cards |
 | `/discard` | Playing | Open the card selector to discard 1–5 cards |
-| `/blinds` | Active run, before the run ends | View the blinds for the current Ante; select or skip while choosing a blind |
+| `/blinds` | Active run | View the blinds for the current Ante; select or skip while choosing a blind |
 | `/buy` | Shop | Open the item selector |
 | `/reroll` | Shop | Reroll the shop |
 | `/next` | Shop / Blind select | Leave the shop, or reopen the blind dialog while choosing |
@@ -80,13 +70,14 @@ once the stake is chosen, so backing out leaves no empty session behind. Inside 
 | `/deck` | Active run | View every card in the deck, grouped by suit |
 | `/endless` | Victory | Carry the won run into Endless Mode |
 
-Commands that cannot act in the current state are hidden from slash completion and the command palette, so only usable entries are offered.
-
-By default, `/play`, `/discard`, and `/buy` open their selector panels. Enable `Sequence input` in `/settings` (saved as `game.sequence_input` in `~/.config/balatro/cli.json`) to pass numbers directly after the command, such as `/play 1-4` or `/buy 1`, and enable previews under the composer while typing.
+Commands that cannot act in the current state are hidden from slash completion and the command palette.
+By default, `/play`, `/discard`, and `/buy` open their selector panels. Enable `Sequence input` in
+`/settings` to pass numbers directly after the command, such as `/play 1-4` or `/buy 1`, and enable
+previews under the composer while typing.
 
 ### Controls
 
-- `Enter` confirms the focused item, or opens the deck picker on the home screen.
+- `Enter` confirms the focused item.
 - `Shift+Tab` toggles hand sorting between rank and suit.
 - In the card selector: `Tab`, `j` / `k`, and the arrow keys move between cards, `Shift+Tab` still
   toggles sorting, `Space` toggles a card, `Enter` confirms the primary action, `Ctrl+Enter`
@@ -99,11 +90,10 @@ By default, `/play`, `/discard`, and `/buy` open their selector panels. Enable `
 
 ## Saves and data
 
-Each session stores one run locally. Leaving and reopening the session restores the hand, shop,
-Jokers, consumables, Tags, and conversation history. Sessions are global rather than scoped to the
-current directory.
+Each run is stored locally. Leaving and reopening the game restores the hand, shop, Jokers,
+consumables, Tags, and conversation history.
 
-Configuration lives under `~/.config/balatro`; local session state lives under the standard
+Configuration lives under `~/.config/balatro`; local state lives under the standard
 `~/.local/state/balatro` directory.
 
 ## Platform support
@@ -156,8 +146,7 @@ in the root `package.json`). To publish an alpha build locally:
 bun run publish:alpha
 ```
 
-The TUI is forked from opencode. The original Balatro interaction design notes live in
-[BALATRO.md](BALATRO.md).
+The original Balatro interaction design notes live in [BALATRO.md](BALATRO.md).
 
 ## License
 
