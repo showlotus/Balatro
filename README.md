@@ -2,7 +2,7 @@
   <img src="./logo-color.png" alt="balatro logo">
 </p>
 
-<p align="center"><i>A Balatro-inspired deckbuilder that lives in your terminal.</i></p>
+<p align="center"><i>Play Balatro in your terminal.</i></p>
 
 `balatro` is a local, chat-style roguelike deckbuilder built on the
 [opencode](https://github.com/sst/opencode) TUI. Runs happen inside normal sessions: the dealer
