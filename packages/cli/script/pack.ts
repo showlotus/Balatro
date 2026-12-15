@@ -18,19 +18,10 @@ await mkdir(archiveDir, { recursive: true })
 const readme = path.resolve(dir, "../../README.md")
 if (existsSync(readme)) {
   const source = await Bun.file(readme).text()
-  const npmReadme = source
-    .replaceAll(
-      'src="./logo-color.png"',
-      'src="https://raw.githubusercontent.com/showlotus/balatro/main/logo-color.png"',
-    )
-    .replaceAll(
-      'src="./res/demo-compress.mp4"',
-      'src="https://raw.githubusercontent.com/showlotus/balatro/main/res/demo-compress.mp4"',
-    )
-    .replaceAll(
-      'href="./res/demo-compress.mp4"',
-      'href="https://raw.githubusercontent.com/showlotus/balatro/main/res/demo-compress.mp4"',
-    )
+  const npmReadme = source.replaceAll(
+    'src="./logo-color.png"',
+    'src="https://raw.githubusercontent.com/showlotus/balatro/main/logo-color.png"',
+  )
   if (npmReadme === source) throw new Error(`README images are missing: ${readme}`)
   await Bun.write(path.join(root, "@showlotus/balatro", "README.md"), npmReadme)
 }

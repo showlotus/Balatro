@@ -8,11 +8,9 @@
 tables into the conversation, while the current run, Jokers, consumables, and Tags stay visible in
 the sidebar and status bar.
 
-<p align="center">
-  <video src="https://github.com/user-attachments/assets/18eaf607-5c46-4028-97cb-ae3f5d1a38a4" alt="balatro gameplay demo" width="900" controls autoplay loop muted playsinline>
-    <a href="https://github.com/user-attachments/assets/18eaf607-5c46-4028-97cb-ae3f5d1a38a4">Watch the gameplay demo</a>
-  </video>
-</p>
+<div align="center">
+  <video src="https://github.com/user-attachments/assets/18eaf607-5c46-4028-97cb-ae3f5d1a38a4" autoplay loop></video>
+</div>
 
 This is an early playable build. The run loop, economy, shop, Jokers, consumables, booster packs,
 and save system work. The card pool is in place; of the original's eight stakes only White, Red,
