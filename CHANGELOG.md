@@ -1,4 +1,11 @@
 
+## [0.1.1](https://github.com/showlotus/Balatro/compare/v0.1.0...v0.1.1) (2026-12-15)
+
+
+### Features
+
+* **tui:** keep jokers and consumables commands available in a run ([2d7571c](https://github.com/showlotus/Balatro/commit/2d7571c055fa2beffa38f7c40558d050693b575c))
+
 # [0.1.0](https://github.com/showlotus/Balatro/compare/v0.1.0-alpha.6...v0.1.0) (2026-12-15)
 
 
