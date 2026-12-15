@@ -1,4 +1,11 @@
 
+## [0.1.2](https://github.com/showlotus/Balatro/compare/v0.1.1...v0.1.2) (2026-12-15)
+
+
+### Features
+
+* add gameplay demo video to README and update screenshot section ([6c6a2bc](https://github.com/showlotus/Balatro/commit/6c6a2bc004ca115b94ed9d2b469b673be0d1350e))
+
 ## [0.1.1](https://github.com/showlotus/Balatro/compare/v0.1.0...v0.1.1) (2026-12-15)
 
 
