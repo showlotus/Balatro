@@ -5,7 +5,7 @@ import type { Plugin } from "@opencode/plugin/tui"
 import { useConfig } from "../../../config"
 import { Keymap } from "../../../context/keymap"
 import { useTheme } from "../../../context/theme"
-import { DialogHeader, DialogLayout, useDialog } from "../../../ui/dialog"
+import { DIALOG_LIST_INSET, DialogHeader, DialogLayout, useDialog } from "../../../ui/dialog"
 import { DialogSelect, type DialogSelectOption } from "../../../ui/dialog-select"
 import { t } from "../../../i18n"
 import { graphemes } from "../../../util/locale"
@@ -602,6 +602,11 @@ export function createBalatroDialogs(context: Plugin.Context) {
         title={t("Jokers ({{count}}/{{max}})", { count: state.jokers.length, max: limits().jokerSlots })}
         options={options()}
         renderFilter={false}
+        emptyView={
+          <box paddingLeft={DIALOG_LIST_INSET} paddingRight={DIALOG_LIST_INSET}>
+            <text fg={theme.text.muted}>{t("No Jokers yet")}</text>
+          </box>
+        }
         onMove={() => setConfirmSellId(undefined)}
         footerHints={[{ title: t("Close"), label: "esc", side: "left", group: "secondary" }]}
         actions={[
@@ -689,11 +694,20 @@ export function createBalatroDialogs(context: Plugin.Context) {
         })}
         options={options()}
         renderFilter={false}
+        emptyView={
+          <box paddingLeft={DIALOG_LIST_INSET} paddingRight={DIALOG_LIST_INSET}>
+            <text fg={theme.text.muted}>{t("No consumables yet")}</text>
+          </box>
+        }
         onMove={() => setConfirmSellId(undefined)}
-        footerHints={[
-          { title: t("Close"), label: "esc", side: "left", group: "secondary" },
-          { title: t("Use"), label: "enter", side: "right", group: "primary" },
-        ]}
+        footerHints={
+          state.consumables.length > 0
+            ? [
+                { title: t("Close"), label: "esc", side: "left", group: "secondary" },
+                { title: t("Use"), label: "enter", side: "right", group: "primary" },
+              ]
+            : [{ title: t("Close"), label: "esc", side: "left", group: "secondary" }]
+        }
         actions={[
           {
             command: "dialog.balatro.consumables.sell",

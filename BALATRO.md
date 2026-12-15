@@ -555,8 +555,8 @@ Run `/balatro` to start a new run.
 
 | 命令 | 生效状态 | 作用 | 下一步 |
 |---|---|---|---|
-| `/jokers` | 对局中且有 Joker | 打开 `Jokers` 列表弹窗，查看详情并直接移动顺序、售出 | `esc` 关闭 |
-| `/consumables` | 对局中且有消耗牌 | 打开 `Consumables` 列表弹窗，查看详情并直接使用、售出 | `esc` 关闭 |
+| `/jokers` | 对局中（Game Over 前） | 打开 `Jokers` 列表弹窗，查看详情并直接移动顺序、售出；没有小丑牌时列出 `Jokers (0/5)` 与空态提示 | `esc` 关闭 |
+| `/consumables` | 对局中（Game Over 前） | 打开 `Consumables` 列表弹窗，查看详情并直接使用、售出；没有消耗牌时列出 `Consumables (0/2)` 与空态提示 | `esc` 关闭 |
 | `/status` | 对局中（含 Game Over） | 打开只读总览 `Run Status`：Deck & Stake、Progress（Ante / Round）、Score、Money、Hands / Discards、Deck Remaining、Play time、Total play time | `esc` 关闭 |
 | `/deck` | 对局中（含 Game Over），且在会话页面 | 打开全屏牌组查看，按花色分组列出整副牌和每张牌所在的牌堆（Hand / Draw / Played）；已打出的行文字淡化显示，回合结算后手牌清空、整副牌回到牌堆（Hand 0 · Draw N · Played 0） | `tab` / `shift+tab` / `←→` 切换花色页，`↑↓` 滚动，`esc` 关闭 |
 | `/endless` | Victory | 进入无尽模式（Ante 9+，每 8 个 Ante 扩展一次上限） | 照常自动结算并进入商店 |
@@ -564,7 +564,7 @@ Run `/balatro` to start a new run.
 | `/reroll` | Shop | 重掷商店的 Cards 分组 | 原地更新商店气泡 |
 | `/next` | Shop 或 Blind select | 离开商店进入下一个 Blind select；在 Blind select 时重新打开盲注弹窗 | 打开盲注弹窗 |
 
-命令按当前对局状态显示：当前阶段用不上的命令不会出现在斜杠补全和命令面板里，避免触发后只得到一条警告。判定集中在 `commands.ts` 的 `canRunCommand`。
+命令按当前对局状态显示：当前阶段用不上的命令不会出现在斜杠补全和命令面板里，避免触发后只得到一条警告。判定集中在 `commands.ts` 的 `canRunCommand`。`/jokers` 与 `/consumables` 是常驻管理入口，整个对局期间（Game Over 前）都可用，即使槽位为空也保留在补全和命令面板中，打开后展示空态。
 
 ### 7.1 商店（Shop）
 
@@ -623,7 +623,7 @@ Shop: `/buy` · `/reroll` · `/next round` │ Manage: `/jokers` · `/consumable
 - **常驻展示（已确认）**：
   - 底部 status 栏（`prompt.footer` 槽位）按生效顺序单行展示小丑牌数量与名称，并在末尾附带消耗牌数量与名称，例如 `Jokers (2/5): 1. Jolly Joker · 2. Blueprint  |  Consumables (1/2): 1. The Empress`；没有小丑牌或消耗牌时对应部分写 `None`。选盲注阶段这一行换成 `Ante 1/8 · Small Blind · Target 300 · /blinds to choose`。没有进行中对局时隐藏；一行放不下时超出部分被裁掉。
   - Sidebar（`sidebar.content` 槽位）设可折叠的 `Jokers · 数量/上限` 区块，按生效顺序列出每张小丑牌的名称（有 Edition 时附在名称后的方括号里）、完整效果、当前数值（如 `▸ +4 Mult`）和售出所得；没有小丑牌时显示 `None`。
-- **弹窗管理（已确认）**：`/jokers` 打开 `Jokers` 列表弹窗（标题 `Jokers (2/5)`），按生效顺序列出所有小丑牌。每行是序号、名称、Edition 与稀有度（如 `1. Blueprint [Polychrome] · Rare`），**右侧显示售出所得（如 `+$2`）**，行下灰字显示完整效果和当前数值；Eternal 的小丑牌右侧显示 `Eternal`。每两张之间空一行。弹窗内支持直接操作：
+- **弹窗管理（已确认）**：`/jokers` 打开 `Jokers` 列表弹窗（标题 `Jokers (2/5)`；没有小丑牌时标题为 `Jokers (0/5)`，列表区显示 `No Jokers yet`，不显示移动 / 售出提示），按生效顺序列出所有小丑牌。每行是序号、名称、Edition 与稀有度（如 `1. Blueprint [Polychrome] · Rare`），**右侧显示售出所得（如 `+$2`）**，行下灰字显示完整效果和当前数值；Eternal 的小丑牌右侧显示 `Eternal`。每两张之间空一行。弹窗内支持直接操作：
   - `↑↓`：选择小丑牌
   - `[` / `]`：向前/向后移动顺序，同时实时更新底部 status 栏顺序
   - `backspace` / `delete`：售出当前小丑牌，采用与 opencode 删除会话一致的二次确认：首次按下时该行变为警告色并显示 `Press backspace/delete again to confirm sell`，再次按下确认售出并写入结果气泡；移动光标会取消待确认状态。Eternal 的小丑牌和持有不满 2 回合的 Invisible Joker 不能售出，后者右侧显示 `N/2 rounds`
@@ -653,7 +653,7 @@ Shop: `/buy` · `/reroll` · `/next round` │ Manage: `/jokers` · `/consumable
 
 - 包含 Tarot（22 张）、Planet（12 张）、Spectral（18 张）。
 - **常驻展示**：底部 status 栏显示消耗牌数量与名称（`Consumables (1/2): 1. The Empress`）；sidebar（`sidebar.content`）设可折叠的 `Consumables · 数量/上限` 区块，列出每张消耗牌的名称、类型、完整效果和售出所得；没有消耗牌时显示 `None`。
-- **弹窗管理**：只保留 `/consumables` 打开 `Consumables` 列表弹窗（标题 `Consumables (1/2)`），每行左侧显示序号、名称与类型（Tarot / Planet / Spectral），**右侧显示售出所得（如 `+$1`）**，行下灰字显示完整效果：
+- **弹窗管理**：只保留 `/consumables` 打开 `Consumables` 列表弹窗（标题 `Consumables (1/2)`；没有消耗牌时标题为 `Consumables (0/2)`，列表区显示 `No consumables yet`，底部不显示 `Use enter`），每行左侧显示序号、名称与类型（Tarot / Planet / Spectral），**右侧显示售出所得（如 `+$1`）**，行下灰字显示完整效果：
   - `↑↓`：选择消耗牌
   - `enter`：使用当前消耗牌。无需目标手牌的（如 Planet、The Hermit）直接生效并写结果气泡；需要目标手牌的（如 The Empress）关掉弹窗并打开 6.2 的选牌面板，标题是 `Choose Target Card(s)`，可选张数由消耗牌决定，`enter` 确认生效，`esc` 取消；不在 Playing 阶段时弹提示 `No hand to target`
   - `backspace` / `delete`：售出当前消耗牌，二次确认的提示与小丑牌一致，确认后写结果气泡

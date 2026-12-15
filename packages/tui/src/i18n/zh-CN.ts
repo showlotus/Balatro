@@ -222,6 +222,8 @@ export const messages: Record<string, string> = {
   "Sell": "售出",
   "Consumables ({{count}}/{{max}})": "消耗牌 ({{count}}/{{max}})",
   "No hand to target": "没有可指定的手牌",
+  "No Jokers yet": "还没有小丑牌",
+  "No consumables yet": "还没有消耗牌",
   "Play a blind first.": "请先开始一个盲注。",
   "Deck & Stake": "牌组和赌注",
   "Progress": "进度",

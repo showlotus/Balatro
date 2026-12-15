@@ -40,9 +40,9 @@ export function canRunCommand(id: string, state: BalatroState): boolean {
     case "balatro.blinds":
       return active && !ended
     case "balatro.jokers":
-      return active && !over && state.jokers.length > 0
+      return active && !over
     case "balatro.consumables":
-      return active && !over && state.consumables.length > 0
+      return active && !over
     case "balatro.status":
       return active
     case "balatro.deck":

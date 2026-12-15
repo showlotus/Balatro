@@ -68,8 +68,8 @@ once the stake is chosen, so backing out leaves no empty session behind. Inside 
 | `/buy` | Shop | Open the item selector |
 | `/reroll` | Shop | Reroll the shop |
 | `/next` | Shop / Blind select | Leave the shop, or reopen the blind dialog while choosing |
-| `/jokers` | Active run before Game Over, with at least one Joker | Reorder or sell Jokers |
-| `/consumables` | Active run before Game Over, with at least one consumable | Use or sell consumables |
+| `/jokers` | Active run before Game Over | Reorder or sell Jokers |
+| `/consumables` | Active run before Game Over | Use or sell consumables |
 | `/status` | Active run | View deck and stake, Ante and round, score, money, hands and discards, remaining deck cards, and play time |
 | `/deck` | Active run | View every card in the deck, grouped by suit |
 | `/endless` | Victory | Carry the won run into Endless Mode |

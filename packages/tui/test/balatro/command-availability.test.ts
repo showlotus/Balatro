@@ -118,12 +118,14 @@ describe("resource gating", () => {
     expect(canRunCommand("balatro.reroll", ready({ phase: "shop", shopItems: [] }))).toBe(true)
   })
 
-  test("joker and consumable managers hide on empty rows", () => {
+  test("joker and consumable managers stay available with empty rows until Game Over", () => {
     const base = ready({ phase: "playing", hand: [{ id: "c" } as never] })
-    expect(canRunCommand("balatro.jokers", base)).toBe(false)
-    expect(canRunCommand("balatro.jokers", { ...base, jokers: [{ id: "j" } as never] })).toBe(true)
-    expect(canRunCommand("balatro.consumables", base)).toBe(false)
-    expect(canRunCommand("balatro.consumables", { ...base, consumables: [{ id: "x" } as never] })).toBe(true)
+    expect(canRunCommand("balatro.jokers", base)).toBe(true)
+    expect(canRunCommand("balatro.consumables", base)).toBe(true)
+    expect(canRunCommand("balatro.jokers", ready({ phase: "blinds" }))).toBe(true)
+    expect(canRunCommand("balatro.consumables", ready({ phase: "blinds" }))).toBe(true)
+    expect(canRunCommand("balatro.jokers", ready({ phase: "gameover" }))).toBe(false)
+    expect(canRunCommand("balatro.consumables", ready({ phase: "gameover" }))).toBe(false)
   })
 })
 
